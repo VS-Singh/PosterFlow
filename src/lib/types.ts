@@ -1,4 +1,4 @@
-export type Role = 'designer' | 'social_media_manager' | 'graphics_reviewer' | 'admin';
+export type Role = 'super_admin' | 'admin' | 'manager' | 'designer' | 'social_media_manager' | 'graphics_reviewer';
 export type PosterStatus =
   | 'new'
   | 'under_review'
@@ -97,11 +97,19 @@ export interface ManagerDecision {
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
-  designer: 'Poster Designer',
-  social_media_manager: 'Social Media Manager',
+  super_admin: 'Super Admin',
+  admin: 'Admin',
+  manager: 'Manager',
+  designer: 'Designer / Team Member',
+  social_media_manager: 'Social Media Reviewer',
   graphics_reviewer: 'Graphics Reviewer',
-  admin: 'Admin / Manager',
 };
+
+/** Roles with full management rights over content and team (Super Admin is a superset of Admin). */
+export const ADMIN_ROLES: Role[] = ['super_admin', 'admin'];
+export const isAdminRole = (role: Role) => role === 'super_admin' || role === 'admin';
+/** Roles whose members upload content and appear in "designer" filters. */
+export const CREATOR_ROLES: Role[] = ['designer', 'super_admin', 'admin'];
 
 export const REVIEWER_ROLES: Role[] = ['social_media_manager', 'graphics_reviewer'];
 

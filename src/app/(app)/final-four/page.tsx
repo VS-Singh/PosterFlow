@@ -3,7 +3,8 @@ import { Trophy, Plus, MinusCircle, Clapperboard } from 'lucide-react';
 import { getCurrentVideoVerdicts, getVideos } from '@/lib/videos';
 import { VideoCard, VideoGrid } from '@/components/VideoCard';
 import { MigrationNotice } from '@/components/MigrationNotice';
-import { requireProfile } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { getAccess } from '@/lib/access';
 import { createClient } from '@/lib/supabase/server';
 import { getCurrentVerdicts, getPosters } from '@/lib/data';
 import { PosterCard, PosterGrid } from '@/components/PosterCard';
@@ -14,8 +15,10 @@ import type { PosterOverview, VideoOverview } from '@/lib/types';
 export const metadata = { title: 'Final Four' };
 
 export default async function FinalFourPage() {
-  const profile = await requireProfile();
-  const isAdmin = profile.role === 'admin';
+  const access = await getAccess();
+  if (!access) redirect('/login');
+  // Final Four selection is part of approval: shown to members with "Approve content".
+  const isAdmin = access.perms.has('approve_content');
   const db = await createClient();
   const { data: batch } = await db.from('publishing_batches').select('*').eq('status', 'open').maybeSingle();
 

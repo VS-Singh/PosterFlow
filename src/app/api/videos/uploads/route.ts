@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission, canActOnContent } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { createFolder, startResumableUpload, cancelResumableUpload, classifyDriveError } from '@/lib/drive';
 import { getVideosRootFolder } from '@/lib/video-storage';
@@ -21,7 +22,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice
  * videoId present → upload a revision of an existing video.
  */
 export const POST = handleApi(async (req: Request) => {
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_videos');
   const body = await req.json().catch(() => ({}));
   const db = createAdminClient();
 
@@ -51,7 +52,7 @@ export const POST = handleApi(async (req: Request) => {
       // ---- Revision ----
       const { data: video } = await db.from('videos').select('*').eq('id', videoId).maybeSingle();
       if (!video) throw new ApiError(404, 'Video not found.');
-      if (profile.role === 'designer' && video.designer_id !== profile.id) throw new ApiError(403, 'Only the video’s designer can upload a revision.');
+      if (!canActOnContent(profile, video.designer_id)) throw new ApiError(403, 'Only the video’s designer can upload a revision.');
       if (video.status === 'published') throw new ApiError(409, 'This video is already published and cannot be revised.');
       if (video.status === 'rejected') throw new ApiError(409, 'This video was rejected by the manager. Upload it as a new video instead.');
       if (video.status === 'final_four') throw new ApiError(409, 'This video is selected for publishing. Ask the manager to remove it before uploading a revision.');

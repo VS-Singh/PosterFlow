@@ -10,7 +10,8 @@ import {
   MessagesSquare,
   Trophy,
   Send,
-  Users,
+  ShieldCheck,
+  Share2,
   BarChart3,
   HardDrive,
   LogOut,
@@ -20,10 +21,11 @@ import {
 import { Avatar, cx } from './ui';
 import { createClient } from '@/lib/supabase/client';
 import { ROLE_LABELS, type Role } from '@/lib/types';
+import type { Permission } from '@/lib/permissions';
 
-type NavItem = { href: string; label: string; icon: typeof Images; roles?: Role[] };
+/** `anyOf`: shown when the member has at least one of these permissions (none = everyone). */
+type NavItem = { href: string; label: string; icon: typeof Images; anyOf?: Permission[] };
 
-// Same destinations and role rules as before; only grouped for readability.
 const GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Overview',
@@ -32,7 +34,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Content',
     items: [
-      { href: '/upload', label: 'Upload Posters', icon: UploadCloud, roles: ['designer', 'admin'] },
+      { href: '/upload', label: 'Upload Posters', icon: UploadCloud, anyOf: ['upload_posters'] },
       { href: '/posters', label: 'Poster Gallery', icon: Images },
       { href: '/videos', label: 'Videos', icon: Clapperboard },
       { href: '/feedback', label: 'Feedback', icon: MessagesSquare },
@@ -43,14 +45,15 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: '/final-four', label: 'Final Four', icon: Trophy },
       { href: '/publishing', label: 'Publishing', icon: Send },
+      { href: '/publishing/history', label: 'Social History', icon: Share2 },
     ],
   },
   {
     title: 'Admin',
     items: [
-      { href: '/team', label: 'Team', icon: Users, roles: ['admin'] },
-      { href: '/reports', label: 'Reports', icon: BarChart3, roles: ['admin'] },
-      { href: '/settings/drive', label: 'Google Drive', icon: HardDrive, roles: ['admin'] },
+      { href: '/admin', label: 'Admin Settings', icon: ShieldCheck, anyOf: ['manage_team', 'manage_integrations', 'manage_settings'] },
+      { href: '/reports', label: 'Reports', icon: BarChart3, anyOf: ['view_reports'] },
+      { href: '/settings/drive', label: 'Google Drive', icon: HardDrive, anyOf: ['manage_integrations'] },
     ],
   },
 ];
@@ -62,7 +65,7 @@ function Logo({ className }: { className?: string }) {
   );
 }
 
-export function Sidebar({ name, role, color }: { name: string; role: Role; color: string }) {
+export function Sidebar({ name, role, color, perms }: { name: string; role: Role; color: string; perms: Permission[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -75,7 +78,12 @@ export function Sidebar({ name, role, color }: { name: string; role: Role; color
     router.refresh();
   }
 
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.roles || n.roles.includes(role)) })).filter((g) => g.items.length);
+  // The most specific matching link is active (e.g. /publishing/history over /publishing).
+  const activeHref = GROUPS.flatMap((g) => g.items.map((i) => i.href))
+    .filter((h) => pathname === h || pathname.startsWith(h + '/'))
+    .sort((a, b) => b.length - a.length)[0];
+  // Navigation only hides links; every page and API checks permissions on the server too.
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.anyOf || n.anyOf.some((p) => perms.includes(p))) })).filter((g) => g.items.length);
 
   const nav = (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label="Main">
@@ -84,7 +92,7 @@ export function Sidebar({ name, role, color }: { name: string; role: Role; color
           <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-navy-300">{g.title}</p>
           <div className="space-y-0.5">
             {g.items.map(({ href, label, icon: Icon }) => {
-              const active = pathname === href || pathname.startsWith(href + '/');
+              const active = href === activeHref;
               return (
                 <Link
                   key={href}

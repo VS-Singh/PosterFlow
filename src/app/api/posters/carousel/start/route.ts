@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getDrive, createFolder, startResumableUpload, cancelResumableUpload, deleteFromDrive, DriveNotReadyError, classifyDriveError } from '@/lib/drive';
 import { isMissingRelation } from '@/lib/videos';
@@ -28,7 +29,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice
  * Returns: { groupId, uploadIds: [...] }   (uploadIds are in slide order)
  */
 export const POST = handleApi(async (req: Request) => {
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters');
   const body = await req.json().catch(() => ({}));
   const db = createAdminClient();
 

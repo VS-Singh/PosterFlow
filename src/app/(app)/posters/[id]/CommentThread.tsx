@@ -15,12 +15,15 @@ function Composer({
   onDone,
   placeholder,
   apiBase,
+  onPosted,
 }: {
   posterId: string;
   parentId?: string;
   onDone?: () => void;
   placeholder: string;
   apiBase?: string;
+  /** Receives the saved comment; when given, the page is not reloaded. */
+  onPosted?: (comment: Comment) => void;
 }) {
   const router = useRouter();
   const [body, setBody] = useState('');
@@ -33,10 +36,11 @@ function Composer({
     setBusy(true);
     setError(null);
     try {
-      await api(`${apiBase ?? `/api/posters/${posterId}`}/comments`, { method: 'POST', json: { body, parentId } });
+      const res = await api<{ comment: Comment }>(`${apiBase ?? `/api/posters/${posterId}`}/comments`, { method: 'POST', json: { body, parentId } });
       setBody('');
       onDone?.();
-      router.refresh();
+      if (onPosted) onPosted(res.comment);
+      else router.refresh();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -72,6 +76,7 @@ export function CommentThread({
   people,
   versionNumbers,
   apiBase,
+  onPosted,
 }: {
   posterId: string;
   comments: Comment[];
@@ -79,6 +84,7 @@ export function CommentThread({
   versionNumbers: Record<string, number>;
   /** Optional API base (e.g. /api/videos/<id>). Defaults to the poster endpoint. */
   apiBase?: string;
+  onPosted?: (comment: Comment) => void;
 }) {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const roots = comments.filter((c) => !c.parent_id);
@@ -105,7 +111,7 @@ export function CommentThread({
   return (
     <div className="card p-4">
       <h3 className="mb-3 font-semibold">Comments <span className="text-gray-400">({comments.length})</span></h3>
-      <Composer posterId={posterId} apiBase={apiBase} placeholder="Add a comment for the team… (Ctrl+Enter to send)" />
+      <Composer posterId={posterId} apiBase={apiBase} onPosted={onPosted} placeholder="Add a comment for the team… (Ctrl+Enter to send)" />
       <div className="mt-4 space-y-5">
         {roots.length === 0 && <p className="text-sm text-gray-500">No comments yet. Start the conversation.</p>}
         {roots.map((c) => (
@@ -116,7 +122,7 @@ export function CommentThread({
                 <Item key={r.id} c={r} small />
               ))}
               {replyTo === c.id ? (
-                <Composer posterId={posterId} apiBase={apiBase} parentId={c.id} placeholder="Write a reply…" onDone={() => setReplyTo(null)} />
+                <Composer posterId={posterId} apiBase={apiBase} parentId={c.id} onPosted={onPosted} placeholder="Write a reply…" onDone={() => setReplyTo(null)} />
               ) : (
                 <button className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-900" onClick={() => setReplyTo(c.id)}>
                   <Reply className="h-3.5 w-3.5" /> Reply

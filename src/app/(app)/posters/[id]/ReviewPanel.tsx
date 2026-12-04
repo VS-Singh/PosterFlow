@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCircle2, XCircle, Lightbulb } from 'lucide-react';
 import { Alert, Spinner, cx } from '@/components/ui';
 import { api } from '@/lib/api-client';
-import type { Role, Verdict } from '@/lib/types';
+import type { PosterStatus, Review, Role, Verdict } from '@/lib/types';
 
 const CHECKLISTS: Record<string, string[]> = {
   social_media_manager: ['Caption', 'Content accuracy', 'Hashtags', 'Platform suitability'],
@@ -16,12 +16,15 @@ export function ReviewPanel({
   role,
   version,
   apiBase,
+  onDone,
 }: {
   posterId: string;
   role: Role;
   version: number;
   /** Optional API base (e.g. /api/videos/<id>). Defaults to the poster endpoint. */
   apiBase?: string;
+  /** Called with the saved review; when given, the page is not reloaded. */
+  onDone?: (res: { review: Review; status: PosterStatus }) => void;
 }) {
   const router = useRouter();
   const [verdict, setVerdict] = useState<Verdict | null>(null);
@@ -37,12 +40,16 @@ export function ReviewPanel({
     setBusy(true);
     setError(null);
     try {
-      await api(`${apiBase ?? `/api/posters/${posterId}`}/reviews`, { method: 'POST', json: { verdict, reason, checklist: checks } });
+      const res = await api<{ review: Review; status: PosterStatus }>(`${apiBase ?? `/api/posters/${posterId}`}/reviews`, {
+        method: 'POST',
+        json: { verdict, reason, checklist: checks },
+      });
       setDone(`Your ${verdict.toUpperCase()} review for version ${version} was saved.`);
       setVerdict(null);
       setReason('');
       setChecks({});
-      router.refresh();
+      if (onDone) onDone(res);
+      else router.refresh();
     } catch (e) {
       setError((e as Error).message);
     } finally {

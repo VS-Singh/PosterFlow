@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi } from '@/lib/auth';
+import { handleApi } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createOAuthClient, getDriveSettings } from '@/lib/drive';
 import { decryptSecret } from '@/lib/crypto';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -8,7 +9,7 @@ import { logActivity } from '@/lib/workflow';
 export const runtime = 'nodejs';
 
 export const POST = handleApi(async () => {
-  const profile = await requireApiProfile(['admin']);
+  const { profile } = await requirePermission('manage_integrations');
   const settings = await getDriveSettings();
   if (settings.refresh_token_encrypted) {
     try {

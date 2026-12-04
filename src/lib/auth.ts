@@ -61,7 +61,9 @@ export function homeFor(role: Role): string {
   switch (role) {
     case 'designer':
       return '/upload';
+    case 'super_admin':
     case 'admin':
+    case 'manager':
       return '/dashboard';
     default:
       return '/posters?status=pending';

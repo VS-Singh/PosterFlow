@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi } from '@/lib/auth';
+import { handleApi } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { getDrive, uploadToDrive, downloadFromDrive, deleteFromDrive, driveErrorMessage } from '@/lib/drive';
 import { createAdminClient } from '@/lib/supabase/server';
 import { logActivity } from '@/lib/workflow';
@@ -18,7 +19,7 @@ const TEST_PNG = Buffer.from(
  * settings page. Integration should only be considered working when this passes.
  */
 export const POST = handleApi(async () => {
-  const profile = await requireApiProfile(['admin']);
+  const { profile } = await requirePermission('manage_integrations');
   const steps: string[] = [];
   let ok = false;
   let message = '';

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -12,14 +12,17 @@ import {
   Search,
   X,
   UploadCloud,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
   type LucideIcon,
 } from 'lucide-react';
-import { PosterCard, PosterGrid } from './PosterCard';
-import { VideoCard, VideoGrid } from './VideoCard';
+import { PosterCard } from './PosterCard';
+import { VideoCard } from './VideoCard';
 import { cx } from './ui';
-import { GROUP_META, GROUP_ORDER, STATUS_GROUP, groupDescription, type StatusGroup } from '@/lib/content-status';
-import { dayKey } from '@/lib/time';
-import type { PosterOverview, Review, VideoOverview } from '@/lib/types';
+import { GROUP_META, GROUP_ORDER, groupDescription, type StatusGroup } from '@/lib/content-status';
+import type { ContentPage } from '@/lib/content';
+import type { Review } from '@/lib/types';
 
 export type ContentType = 'all' | 'posters' | 'videos';
 export type GroupFilter = 'all' | StatusGroup;
@@ -41,96 +44,105 @@ const GROUP_STYLE: Record<GroupFilter, { icon: LucideIcon; idle: string; active:
   in_review: { icon: Eye, idle: 'hover:border-brand-400', active: 'border-brand-500 ring-2 ring-brand-500/20', iconBg: 'bg-brand-50 text-brand-700' },
 };
 
-const PAGE = 20;
+const EMPTY_FILTERS: BoardState = { group: 'all', type: 'all', q: '', from: '', to: '', designer: '' };
+
+function queryString(s: BoardState, page: number) {
+  const p = new URLSearchParams();
+  if (s.group !== 'all') p.set('group', s.group);
+  if (s.type !== 'all') p.set('type', s.type);
+  if (s.q) p.set('q', s.q);
+  if (s.from) p.set('from', s.from);
+  if (s.to) p.set('to', s.to);
+  if (s.designer) p.set('designer', s.designer);
+  if (page > 1) p.set('page', String(page));
+  return p.toString();
+}
 
 /**
- * Dashboard content board. All filtering happens in the browser on the real
- * rows the server loaded, so clicking a status card or tab updates instantly
- * (no page reload). The URL is kept in sync with history.replaceState so a
- * filtered view can be bookmarked or shared.
+ * Dashboard content board. Filters, counts and pagination are handled by the server
+ * (/api/content), so only one page of rows is ever loaded. The page keeps the
+ * previous results on screen while the next page loads, and the URL reflects the
+ * current view so it can be shared or bookmarked.
  */
 export function ContentBoard({
-  posters,
-  videos,
-  posterVerdicts,
-  videoVerdicts,
+  initialData,
+  initialState,
   designers,
   videosReady,
   canUpload,
-  initial,
 }: {
-  posters: PosterOverview[];
-  videos: VideoOverview[];
-  posterVerdicts: Record<string, Review[]>;
-  videoVerdicts: Record<string, Review[]>;
+  initialData: ContentPage;
+  initialState: BoardState;
   designers: { id: string; name: string }[];
   videosReady: boolean;
   canUpload: boolean;
-  initial: BoardState;
 }) {
-  const [s, setS] = useState<BoardState>(initial);
-  const [limit, setLimit] = useState({ posters: PAGE, videos: PAGE });
-  const set = (patch: Partial<BoardState>) => {
-    setS((prev) => ({ ...prev, ...patch }));
-    setLimit({ posters: PAGE, videos: PAGE });
-  };
+  const [s, setS] = useState<BoardState>(initialState);
+  const [page, setPage] = useState(initialData.page);
+  const [data, setData] = useState<ContentPage>(initialData);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState(initialState.q);
+  const boardTop = useRef<HTMLDivElement>(null);
+  const firstRun = useRef(true);
+  const requestId = useRef(0);
 
-  // Keep the address bar in sync without navigating.
+  // Debounce the search box so each keystroke doesn't hit the server.
   useEffect(() => {
-    const p = new URLSearchParams();
-    if (s.group !== 'all') p.set('status', s.group);
-    if (s.type !== 'all') p.set('type', s.type);
-    if (s.q) p.set('q', s.q);
-    if (s.from) p.set('from', s.from);
-    if (s.to) p.set('to', s.to);
-    if (s.designer) p.set('designer', s.designer);
-    const qs = p.toString();
+    const t = setTimeout(() => {
+      if (searchText !== s.q) change({ q: searchText });
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchText]);
+
+  // Fetch whenever the filters or page change (the first render uses the server data).
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    const id = ++requestId.current;
+    const qs = queryString(s, page);
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
-  }, [s]);
+    setLoading(true);
+    setError(null);
+    fetch(`/api/content?${qs}`, { cache: 'no-store' })
+      .then(async (r) => {
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.error || `Could not load content (${r.status}).`);
+        return body as ContentPage;
+      })
+      .then((res) => {
+        if (id !== requestId.current) return; // a newer request has superseded this one
+        setData(res);
+      })
+      .catch((e: Error) => {
+        if (id === requestId.current) setError(e.message);
+      })
+      .finally(() => {
+        if (id === requestId.current) setLoading(false);
+      });
+  }, [s, page]);
 
-  // Filters other than status (type, search, date, designer).
-  const base = useMemo(() => {
-    const q = s.q.trim().toLowerCase();
-    const keep = (x: { title: string; code: string; campaign: string; designer_id: string; created_at: string }) => {
-      if (q && !`${x.title} ${x.code} ${x.campaign}`.toLowerCase().includes(q)) return false;
-      if (s.designer && x.designer_id !== s.designer) return false;
-      const d = dayKey(x.created_at);
-      if (s.from && d < s.from) return false;
-      if (s.to && d > s.to) return false;
-      return true;
-    };
-    return {
-      posters: s.type === 'videos' ? [] : posters.filter(keep),
-      videos: s.type === 'posters' ? [] : videos.filter(keep),
-    };
-  }, [posters, videos, s.type, s.q, s.designer, s.from, s.to]);
+  function change(patch: Partial<BoardState>) {
+    setS((prev) => ({ ...prev, ...patch }));
+    setPage(1);
+  }
 
-  // Counts per status group (respecting the other filters) – from real status values.
-  const counts = useMemo(() => {
-    const c = { all: { p: base.posters.length, v: base.videos.length } } as Record<GroupFilter, { p: number; v: number }>;
-    for (const g of GROUP_ORDER) c[g] = { p: 0, v: 0 };
-    for (const x of base.posters) c[STATUS_GROUP[x.status]].p++;
-    for (const x of base.videos) c[STATUS_GROUP[x.status]].v++;
-    return c;
-  }, [base]);
+  function goToPage(n: number) {
+    setPage(n);
+    boardTop.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
-  const shown = useMemo(
-    () => ({
-      posters: s.group === 'all' ? base.posters : base.posters.filter((x) => STATUS_GROUP[x.status] === s.group),
-      videos: s.group === 'all' ? base.videos : base.videos.filter((x) => STATUS_GROUP[x.status] === s.group),
-    }),
-    [base, s.group],
-  );
-  const total = shown.posters.length + shown.videos.length;
   const anyFilter = s.group !== 'all' || s.type !== 'all' || s.q || s.from || s.to || s.designer;
+  const { counts, items, total, pages, verdicts } = data;
   const groupLabel = s.group === 'all' ? 'All' : GROUP_META[s.group].label;
   const typeLabel = s.type === 'all' ? 'All content' : s.type === 'posters' ? 'Posters' : 'Videos';
-
   const cards: GroupFilter[] = ['all', ...GROUP_ORDER];
 
   return (
-    <section aria-label="Content by status">
-      {/* Content-type tabs */}
+    <section aria-label="Content by status" ref={boardTop} className="scroll-mt-20">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl bg-white p-1 shadow-card ring-1 ring-slate-200" role="tablist" aria-label="Content type">
           {(
@@ -144,7 +156,7 @@ export function ContentBoard({
               key={key}
               role="tab"
               aria-selected={s.type === key}
-              onClick={() => set({ type: key })}
+              onClick={() => change({ type: key })}
               className={cx(
                 'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition',
                 s.type === key ? 'bg-navy-900 text-white shadow-sm' : 'text-slate-600 hover:text-navy-950',
@@ -156,7 +168,10 @@ export function ContentBoard({
         </div>
         {anyFilter && (
           <button
-            onClick={() => set({ group: 'all', type: 'all', q: '', from: '', to: '', designer: '' })}
+            onClick={() => {
+              setSearchText('');
+              change({ ...EMPTY_FILTERS });
+            }}
             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-600 hover:bg-white hover:text-navy-950"
           >
             <X className="h-4 w-4" /> Clear all filters
@@ -164,7 +179,6 @@ export function ContentBoard({
         )}
       </div>
 
-      {/* Clickable status cards */}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" role="group" aria-label="Filter by status">
         {cards.map((g) => {
           const st = GROUP_STYLE[g];
@@ -174,7 +188,7 @@ export function ContentBoard({
           return (
             <button
               key={g}
-              onClick={() => set({ group: g })}
+              onClick={() => change({ group: g })}
               aria-pressed={active}
               title={g === 'all' ? 'Show everything' : `${GROUP_META[g].hint}: ${groupDescription(g)}`}
               className={cx(
@@ -201,15 +215,14 @@ export function ContentBoard({
         })}
       </div>
 
-      {/* Search / date / designer */}
       <div className="card mb-5 grid grid-cols-2 gap-2 p-3 md:grid-cols-4">
         <div className="relative col-span-2">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-          <input className="input pl-8" placeholder="Search by title, campaign or ID" value={s.q} onChange={(e) => set({ q: e.target.value })} aria-label="Search" />
+          <input className="input pl-8" placeholder="Search by title, campaign or ID" value={searchText} onChange={(e) => setSearchText(e.target.value)} aria-label="Search" />
         </div>
-        <input type="date" className="input" value={s.from} max={s.to || undefined} onChange={(e) => set({ from: e.target.value })} aria-label="Uploaded from" title="Uploaded from" />
-        <input type="date" className="input" value={s.to} min={s.from || undefined} onChange={(e) => set({ to: e.target.value })} aria-label="Uploaded to" title="Uploaded to" />
-        <select className="input col-span-2 md:col-span-4 lg:col-span-1" value={s.designer} onChange={(e) => set({ designer: e.target.value })} aria-label="Designer">
+        <input type="date" className="input" value={s.from} max={s.to || undefined} onChange={(e) => change({ from: e.target.value })} aria-label="Uploaded from" title="Uploaded from" />
+        <input type="date" className="input" value={s.to} min={s.from || undefined} onChange={(e) => change({ to: e.target.value })} aria-label="Uploaded to" title="Uploaded to" />
+        <select className="input col-span-2 md:col-span-4 lg:col-span-1" value={s.designer} onChange={(e) => change({ designer: e.target.value })} aria-label="Designer">
           <option value="">All designers</option>
           {designers.map((d) => (
             <option key={d.id} value={d.id}>{d.name}</option>
@@ -218,7 +231,8 @@ export function ContentBoard({
       </div>
 
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2" aria-live="polite">
-        <p className="text-sm text-slate-600">
+        <p className="flex items-center gap-2 text-sm text-slate-600">
+          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600" aria-label="Loading" />}
           Showing <strong className="text-navy-950">{total}</strong> {total === 1 ? 'item' : 'items'}
           <span className="mx-1.5 text-slate-300">·</span>
           <span className="font-medium text-navy-950">{groupLabel}</span>
@@ -228,7 +242,9 @@ export function ContentBoard({
         {s.group !== 'all' && <p className="text-xs text-slate-400">{groupDescription(s.group)}</p>}
       </div>
 
-      {total === 0 ? (
+      {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</div>}
+
+      {total === 0 && !loading ? (
         <div className="card flex flex-col items-center justify-center px-6 py-12 text-center">
           <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
             <LayoutGrid className="h-6 w-6" />
@@ -239,7 +255,7 @@ export function ContentBoard({
           </p>
           <div className="mt-4 flex gap-2">
             {anyFilter && (
-              <button className="btn-secondary" onClick={() => set({ group: 'all', type: 'all', q: '', from: '', to: '', designer: '' })}>
+              <button className="btn-secondary" onClick={() => { setSearchText(''); change({ ...EMPTY_FILTERS }); }}>
                 Clear filters
               </button>
             )}
@@ -251,48 +267,31 @@ export function ContentBoard({
           </div>
         </div>
       ) : (
-        <div className="space-y-8">
-          {shown.posters.length > 0 && (
-            <div>
-              {s.type === 'all' && (
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-navy-950">
-                  <Images className="h-4 w-4 text-brand-600" /> Posters <span className="text-slate-400">({shown.posters.length})</span>
-                </h3>
-              )}
-              <PosterGrid>
-                {shown.posters.slice(0, limit.posters).map((p) => (
-                  <PosterCard key={p.id} poster={p} verdicts={posterVerdicts[p.id]} />
-                ))}
-              </PosterGrid>
-              {shown.posters.length > limit.posters && (
-                <button className="btn-secondary mt-4 w-full" onClick={() => setLimit((l) => ({ ...l, posters: l.posters + PAGE }))}>
-                  Show more posters ({shown.posters.length - limit.posters} more)
-                </button>
-              )}
-            </div>
+        <div className={cx('space-y-5 transition-opacity', loading && 'opacity-60')}>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {items.map((it) =>
+              it.kind === 'poster' ? (
+                <PosterCard key={`p${it.id}`} poster={it} verdicts={verdicts[it.id] as Review[] | undefined} />
+              ) : (
+                <VideoCard key={`v${it.id}`} video={it} verdicts={verdicts[it.id] as Review[] | undefined} />
+              ),
+            )}
+          </div>
+
+          {pages > 1 && (
+            <nav className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4" aria-label="Pagination">
+              <button className="btn-secondary px-3 py-1.5 text-sm" onClick={() => goToPage(page - 1)} disabled={page <= 1 || loading}>
+                <ChevronLeft className="h-4 w-4" /> Previous
+              </button>
+              <p className="text-sm text-slate-600">
+                Page <strong className="text-navy-950">{page}</strong> of {pages}
+              </p>
+              <button className="btn-secondary px-3 py-1.5 text-sm" onClick={() => goToPage(page + 1)} disabled={page >= pages || loading}>
+                Next <ChevronRight className="h-4 w-4" />
+              </button>
+            </nav>
           )}
-          {shown.videos.length > 0 && (
-            <div>
-              {s.type === 'all' && (
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-navy-950">
-                  <Clapperboard className="h-4 w-4 text-brand-600" /> Videos <span className="text-slate-400">({shown.videos.length})</span>
-                </h3>
-              )}
-              <VideoGrid>
-                {shown.videos.slice(0, limit.videos).map((v) => (
-                  <VideoCard key={v.id} video={v} verdicts={videoVerdicts[v.id]} />
-                ))}
-              </VideoGrid>
-              {shown.videos.length > limit.videos && (
-                <button className="btn-secondary mt-4 w-full" onClick={() => setLimit((l) => ({ ...l, videos: l.videos + PAGE }))}>
-                  Show more videos ({shown.videos.length - limit.videos} more)
-                </button>
-              )}
-            </div>
-          )}
-          {!videosReady && s.type !== 'posters' && (
-            <p className="text-xs text-slate-400">Videos aren’t set up yet, so only posters are shown.</p>
-          )}
+          {!videosReady && s.type !== 'posters' && <p className="text-xs text-slate-400">Videos aren’t set up yet, so only posters are shown.</p>}
         </div>
       )}
     </section>

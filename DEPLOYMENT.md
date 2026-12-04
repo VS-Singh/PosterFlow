@@ -55,19 +55,98 @@ All commands run from the `posterflow` folder.
 
 Later updates: run `npx vercel deploy --prod` again. Environment variables stay in Vercel.
 
+## Database migrations for access management and social publishing
+
+Run these in the Supabase SQL Editor, **as two separate runs, in this order**
+(Postgres won't use a new enum value in the same transaction that adds it):
+
+1. `supabase/migrations/0004_role_values.sql` (adds the Super Admin and Manager roles)
+2. `supabase/migrations/0005_access_audit_social.sql` (permissions, audit log, social tables)
+
+Both are additive: no existing rows are changed or removed, except that the earliest
+active Admin is promoted to **Super Admin** if there isn't one yet. Until they run, the
+portal keeps its original role rules and Admin Settings shows a reminder.
+
 ## Inviting team members
 
-PosterFlow accounts are created by the admin – nobody can sign up on their own.
+PosterFlow accounts are created by an admin – nobody can sign up on their own.
 
-1. Sign in at the production URL as the admin.
-2. Open **Team** → **Add team member**.
-3. Enter the person's name, email, role and an initial password (at least 8 characters):
-   - **Poster Designer** – uploads posters and videos, uploads revisions
-   - **Social Media Manager** – reviews captions, content, hashtags, platform fit
-   - **Graphics Reviewer** – reviews typography, layout, colours, image quality
-   - **Admin / Manager** – final approval, Final Four, team, reports, Drive settings
-4. Send them the production URL, their email and the initial password through a private channel.
-5. To remove access later, use **Deactivate** (their work stays; they can no longer sign in).
+1. Sign in, open **Admin Settings → Team members → Invite member**.
+2. Enter the name, email and role, and choose either:
+   - **Email an invitation**: Supabase emails a link to `/auth/confirm`, where they choose a password.
+   - **Set an initial password**: share it with them privately.
+3. Roles: **Super Admin** (everything, including permissions), **Admin** (everything except
+   integrations and portal settings by default; cannot change a Super Admin), **Manager**
+   (approves and rejects, sees reports), **Designer / Team Member** (uploads and edits their own
+   work), plus the two reviewer roles.
+4. Fine-tune what each role, or one person, may do in **Admin Settings → Roles & permissions**
+   (Super Admin only).
+5. To remove access, use **Deactivate** (their work stays; they can no longer sign in).
+   **Remove** works only for accounts with no uploads, reviews or comments.
+
+Supabase's built-in email sender allows only a few emails per hour. For a team, set up
+custom SMTP in Supabase → Authentication → Emails (SMTP settings).
+Add `<production URL>/auth/confirm` under Authentication → URL Configuration → *Redirect URLs*.
+
+## Facebook and Instagram publishing (Meta)
+
+PosterFlow publishes through Meta's official Graph API. Tokens stay on the server,
+encrypted with `TOKEN_ENCRYPTION_KEY`; the browser never sees them.
+
+### 1. Requirements
+- The GetSetFix **Facebook Page**, with your Facebook account as a Page admin.
+- An **Instagram Professional** (Business or Creator) account **linked to that Page**
+  (Instagram app → Settings → Account type and tools / Facebook Page connection).
+- A **Meta Business portfolio** (business.facebook.com) that owns the Page.
+
+### 2. Create the Meta app
+1. developers.facebook.com → **My Apps → Create app** → use case *Other* → type **Business**,
+   linked to the GetSetFix Business portfolio.
+2. Add the product **Facebook Login for Business** (or *Facebook Login*).
+   In its **Settings**, add the *Valid OAuth Redirect URIs*:
+   - `https://<production URL>/api/meta/callback`
+   - `http://localhost:3000/api/meta/callback` (local testing, optional)
+3. **App settings → Basic**: fill in the Privacy Policy URL, App icon and category, then copy the
+   **App ID** and **App secret** into Vercel as `META_APP_ID` and `META_APP_SECRET` (server only).
+4. Redeploy so the new variables take effect.
+
+### 3. Permissions PosterFlow requests
+| Permission | Why |
+|---|---|
+| `pages_show_list` | List the Pages you manage so you can pick the GetSetFix Page |
+| `pages_read_engagement` | Read Page details (name, picture) and post links |
+| `pages_manage_posts` | Publish photos, multi-photo posts and videos to the Page |
+| `instagram_basic` | Read the linked Instagram account (username, picture) |
+| `instagram_content_publish` | Publish images, carousels and Reels to Instagram |
+| `business_management` | Access Pages and Instagram accounts owned through a Business portfolio |
+
+### 4. App mode and App Review
+- In **Development** mode, only people with a role on the Meta app (Admin, Developer, Tester)
+  can connect, and posts are made with their access. For publishing to GetSetFix's own Page
+  by its own admins, this is often enough. Add each PosterFlow admin who will press *Connect*
+  as an app role under **App roles**.
+- To switch the app to **Live** (or if Meta asks), request **Advanced Access** for the
+  permissions above in **App Review → Permissions and features**. Meta usually needs
+  **Business Verification**, a privacy-policy URL, a description of the use case, and a
+  screencast showing the connect and publish flow in PosterFlow.
+
+### 5. Connect in PosterFlow
+Admin Settings → **Integrations** → **Connect Facebook**. Approve in Facebook and tick the
+GetSetFix Page (and its Instagram account). If several Pages were shared, pick one.
+If Instagram shows as not connected, check the link between the Page and the Instagram
+account, then press **Connect Instagram** to refresh.
+
+### 6. Limits to know
+- Instagram and Facebook video posts need PosterFlow at a **public https URL**: Meta's
+  servers download the media through short-lived signed links (30 minutes).
+  Facebook image posts are uploaded directly and also work locally.
+- Instagram: JPEG only (PosterFlow converts PNG/WebP automatically; the file in Drive is
+  untouched), 8 MB, aspect ratio between 4:5 and 1.91:1, up to 10 carousel slides,
+  2,200-character captions, 30 hashtags, and 100 API posts per 24 hours.
+- Facebook photos: 4 MB each (PosterFlow re-compresses larger images to JPEG).
+- Only content with status **Manager Approved**, **Final Four** or **Published** can be published.
+- Publishing results (post ID and link, or the exact error from Meta) are stored in
+  **Social History**, where failed posts can be retried.
 
 ## Troubleshooting
 

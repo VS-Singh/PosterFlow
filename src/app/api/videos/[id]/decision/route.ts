@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission, logAudit } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getOrCreateOpenBatch } from '@/lib/workflow';
 import { logVideoActivity } from '@/lib/videos';
@@ -13,12 +14,12 @@ const MAX_FINAL_VIDEOS = 4;
 /** Manager-only final decisions for videos (same rules as posters, separate tables). */
 export const POST = handleApi(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const profile = await requireApiProfile(['admin']);
   const body = await req.json().catch(() => ({}));
   const action = body.action as ManagerAction;
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 4000) : '';
   const valid: ManagerAction[] = ['approve', 'request_changes', 'reject', 'select_final_four', 'unselect_final_four'];
   if (!valid.includes(action)) throw new ApiError(400, 'Unknown manager action.');
+  const { profile } = await requirePermission(action === 'reject' || action === 'request_changes' ? 'reject_content' : 'approve_content');
   if ((action === 'request_changes' || action === 'reject') && !note) {
     throw new ApiError(400, action === 'reject' ? 'Please give a reason for rejecting.' : 'Please describe the changes required.');
   }
@@ -87,5 +88,6 @@ export const POST = handleApi(async (req: Request, { params }: Ctx) => {
     .select()
     .single();
   await logVideoActivity({ actorId: profile.id, action: `video.manager.${action}`, entityType: 'video', entityId: id, videoId: id, details: { note, from: status, to: next } });
+  await logAudit({ actorId: profile.id, action: `content.${action}`, targetType: 'video', targetId: id, details: { code: video.code, title: video.title, from: status, to: next, note } });
   return NextResponse.json({ status: next, decision });
 });

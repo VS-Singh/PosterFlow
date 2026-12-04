@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getDrive, getDriveFileMeta, renameDriveFile, classifyDriveError } from '@/lib/drive';
 import { logVideoActivity } from '@/lib/videos';
@@ -22,7 +23,7 @@ const num = (v: unknown, max: number) => {
  */
 export const POST = handleApi(async (req: Request, { params }: Ctx) => {
   const { uploadId } = await params;
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters', 'upload_videos');
   const db = createAdminClient();
   const body = await req.json().catch(() => ({}));
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { putResumableChunk, cancelResumableUpload, getDrive, classifyDriveError } from '@/lib/drive';
 import { looksLikeVideo } from '@/lib/video-storage';
@@ -32,7 +33,7 @@ async function discardFolder(folderId: string) {
  */
 export const PUT = handleApi(async (req: Request, { params }: Ctx) => {
   const { uploadId } = await params;
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters', 'upload_videos');
   const s = await loadSession(uploadId, profile.id);
   const db = createAdminClient();
 
@@ -75,7 +76,7 @@ export const PUT = handleApi(async (req: Request, { params }: Ctx) => {
 /** Cancel: stops the Drive session, trashes a new video's temporary folder, forgets the session. */
 export const DELETE = handleApi(async (_req: Request, { params }: Ctx) => {
   const { uploadId } = await params;
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters', 'upload_videos');
   const s = await loadSession(uploadId, profile.id);
   await cancelResumableUpload(s.session_uri);
   if (s.created_folder) await discardFolder(s.drive_folder_id);

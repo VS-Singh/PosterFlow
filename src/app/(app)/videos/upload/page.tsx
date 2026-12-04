@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { requireProfile } from '@/lib/auth';
+import { requirePagePermission } from '@/lib/access';
+import { isAdminRole } from '@/lib/types';
 import { getDriveSettings } from '@/lib/drive';
 import { createClient } from '@/lib/supabase/server';
 import { startOfTodayUtc } from '@/lib/time';
@@ -12,7 +13,7 @@ import { VideoUploadZone } from './VideoUploadZone';
 export const metadata = { title: 'Upload Videos' };
 
 export default async function VideoUploadPage() {
-  const profile = await requireProfile(['designer', 'admin']);
+  const { profile } = await requirePagePermission('upload_videos');
   const ready = await videoTablesReady();
   const settings = await getDriveSettings().catch(() => null);
   const driveReady = Boolean(settings?.refresh_token_encrypted && settings.folder_id);
@@ -48,7 +49,7 @@ export default async function VideoUploadPage() {
           campaigns={campaigns}
         />
       ) : (
-        <MigrationNotice isAdmin={profile.role === 'admin'} />
+        <MigrationNotice isAdmin={isAdminRole(profile.role)} />
       )}
     </>
   );

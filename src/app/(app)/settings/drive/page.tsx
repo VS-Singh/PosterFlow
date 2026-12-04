@@ -1,5 +1,5 @@
 import { CheckCircle2, Circle, ShieldCheck, XCircle } from 'lucide-react';
-import { requireProfile } from '@/lib/auth';
+import { requirePagePermission } from '@/lib/access';
 import { getDriveSettings, redirectUri } from '@/lib/drive';
 import { formatDate } from '@/lib/time';
 import { Alert, PageHeader, cx } from '@/components/ui';
@@ -23,7 +23,7 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
 }
 
 export default async function DriveSettingsPage({ searchParams }: { searchParams: Promise<{ connected?: string; error?: string }> }) {
-  await requireProfile(['admin']);
+  await requirePagePermission('manage_integrations');
   const sp = await searchParams;
   const envMissing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'TOKEN_ENCRYPTION_KEY'].filter((k) => !process.env[k]);
   const s = await getDriveSettings();

@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-const PUBLIC_PATHS = ['/login', '/api/drive/callback'];
+// /auth/confirm: invitation & password-reset links (session comes from the link).
+// /api/public-media: short-lived signed media links Meta downloads when publishing.
+const PUBLIC_PATHS = ['/login', '/auth/confirm', '/api/drive/callback', '/api/public-media'];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });

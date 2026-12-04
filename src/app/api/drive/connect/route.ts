@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
-import { requireApiProfile, handleApi } from '@/lib/auth';
+import { handleApi } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { buildAuthUrl } from '@/lib/drive';
 
 export const runtime = 'nodejs';
 
 /** Starts the Google OAuth 2.0 consent flow (admin only). */
 export const GET = handleApi(async () => {
-  await requireApiProfile(['admin']);
+  await requirePermission('manage_integrations');
   const state = randomBytes(24).toString('hex');
   const res = NextResponse.redirect(buildAuthUrl(state));
   res.cookies.set('pf_oauth_state', state, {

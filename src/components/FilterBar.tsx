@@ -36,7 +36,7 @@ export function FilterBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  const designers = team.filter((m) => m.role === 'designer' || m.role === 'admin');
+  const designers = team.filter((m) => m.role === 'designer' || m.role === 'admin' || m.role === 'super_admin');
   const reviewers = team.filter((m) => m.role === 'social_media_manager' || m.role === 'graphics_reviewer');
   const active = ['from', 'to', 'designer', 'reviewer', 'platform', 'status', 'q', 'campaign'].some((k) => sp.get(k));
 

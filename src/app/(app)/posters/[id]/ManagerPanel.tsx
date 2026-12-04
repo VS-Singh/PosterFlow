@@ -5,7 +5,7 @@ import { BadgeCheck, RotateCcw, Ban, Trophy, MinusCircle } from 'lucide-react';
 import { Alert, Spinner } from '@/components/ui';
 import { ConfirmDialog } from '@/components/Modal';
 import { api } from '@/lib/api-client';
-import type { ManagerAction, PosterStatus } from '@/lib/types';
+import type { ManagerAction, ManagerDecision, PosterStatus } from '@/lib/types';
 
 export function ManagerPanel({
   posterId,
@@ -13,6 +13,8 @@ export function ManagerPanel({
   finalFourCount,
   apiBase,
   noun = 'poster',
+  onDone,
+  allow = { approve: true, reject: true },
 }: {
   posterId: string;
   status: PosterStatus;
@@ -21,6 +23,10 @@ export function ManagerPanel({
   apiBase?: string;
   /** Word used in messages: "poster" (default) or "video". */
   noun?: string;
+  /** Called with the new status; when given, the page is not reloaded. */
+  onDone?: (res: { status: PosterStatus; decision: ManagerDecision | null }) => void;
+  /** Which decisions this member may make (the API enforces the same rules). */
+  allow?: { approve: boolean; reject: boolean };
 }) {
   const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
   const router = useRouter();
@@ -36,7 +42,10 @@ export function ManagerPanel({
     setError(null);
     setSuccess(null);
     try {
-      await api(`${apiBase ?? `/api/posters/${posterId}`}/decision`, { method: 'POST', json: { action, note: withNote } });
+      const res = await api<{ status: PosterStatus; decision: ManagerDecision | null }>(`${apiBase ?? `/api/posters/${posterId}`}/decision`, {
+        method: 'POST',
+        json: { action, note: withNote },
+      });
       setSuccess(
         {
           approve: `${Noun} approved.`,
@@ -48,7 +57,8 @@ export function ManagerPanel({
       );
       setNoteFor(null);
       setNote('');
-      router.refresh();
+      if (onDone) onDone({ status: res.status, decision: res.decision ?? null });
+      else router.refresh();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -75,27 +85,27 @@ export function ManagerPanel({
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
 
       <div className="grid grid-cols-2 gap-2">
-        <button className="btn-primary" disabled={!!pending || status === 'manager_approved' || status === 'final_four'} onClick={() => run('approve')}>
+        <button className="btn-primary" disabled={!allow.approve || !!pending || status === 'manager_approved' || status === 'final_four'} onClick={() => run('approve')}>
           {pending === 'approve' ? <Spinner /> : <BadgeCheck className="h-4 w-4" />} Final Approve
         </button>
         {status === 'final_four' ? (
-          <button className="btn-secondary" disabled={!!pending} onClick={() => setConfirmRemove(true)}>
+          <button className="btn-secondary" disabled={!allow.approve || !!pending} onClick={() => setConfirmRemove(true)}>
             {pending === 'unselect_final_four' ? <Spinner /> : <MinusCircle className="h-4 w-4" />} Remove from Four
           </button>
         ) : (
           <button
             className="btn-secondary"
-            disabled={!!pending || status !== 'manager_approved' || finalFourCount >= 4}
+            disabled={!allow.approve || !!pending || status !== 'manager_approved' || finalFourCount >= 4}
             title={status !== 'manager_approved' ? `Approve the ${noun} first` : finalFourCount >= 4 ? 'Final Four is full' : ''}
             onClick={() => run('select_final_four')}
           >
             {pending === 'select_final_four' ? <Spinner /> : <Trophy className="h-4 w-4" />} Select for Final Four
           </button>
         )}
-        <button className="btn-secondary" disabled={!!pending || status === 'changes_required'} onClick={() => setNoteFor('request_changes')}>
+        <button className="btn-secondary" disabled={!allow.reject || !!pending || status === 'changes_required'} onClick={() => setNoteFor('request_changes')}>
           <RotateCcw className="h-4 w-4" /> Request Changes
         </button>
-        <button className="btn-secondary text-red-700 hover:bg-red-50" disabled={!!pending || status === 'rejected'} onClick={() => setNoteFor('reject')}>
+        <button className="btn-secondary text-red-700 hover:bg-red-50" disabled={!allow.reject || !!pending || status === 'rejected'} onClick={() => setNoteFor('reject')}>
           <Ban className="h-4 w-4" /> Reject
         </button>
       </div>

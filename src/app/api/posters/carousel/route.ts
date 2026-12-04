@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getDrive, createFolder, uploadToDrive, deleteFromDrive, DriveNotReadyError, driveErrorMessage } from '@/lib/drive';
 import { readImageFile, intOrNull, str } from '@/lib/uploads';
@@ -24,7 +25,7 @@ const MIN_SLIDES = 2;
  * and the daily limit counts the whole carousel as ONE post.
  */
 export const POST = handleApi(async (req: Request) => {
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters');
   const db = createAdminClient();
 
   const form = await req.formData().catch(() => {

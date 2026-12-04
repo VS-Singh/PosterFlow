@@ -8,8 +8,8 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_APP_TIMEZONE: process.env.APP_TIMEZONE || 'UTC',
   },
-  // googleapis is a large Node-only package; keep it out of the bundler.
-  serverExternalPackages: ['googleapis'],
+  // Large Node-only packages (sharp has native binaries); keep them out of the bundler.
+  serverExternalPackages: ['googleapis', 'sharp'],
   experimental: {
     serverActions: { bodySizeLimit: '25mb' },
   },

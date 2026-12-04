@@ -1,7 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Gavel } from 'lucide-react';
-import { requireProfile } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { getAccess } from '@/lib/access';
+import { loadSocialPanel } from '@/lib/social';
+import { SocialPublishPanel } from '@/components/SocialPublishPanel';
+import { DeleteContentButton } from '@/components/DeleteContentButton';
 import { createClient } from '@/lib/supabase/server';
 import { getTeam } from '@/lib/data';
 import { formatDate } from '@/lib/time';
@@ -18,6 +22,7 @@ import {
   type Review,
   type VideoOverview,
   type VideoVersion,
+  isAdminRole,
 } from '@/lib/types';
 import { ReviewPanel } from '../../posters/[id]/ReviewPanel';
 import { ManagerPanel } from '../../posters/[id]/ManagerPanel';
@@ -40,8 +45,10 @@ interface VideoDecisionRow {
 
 export default async function VideoDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const profile = await requireProfile();
-  if (!(await videoTablesReady())) return <MigrationNotice isAdmin={profile.role === 'admin'} />;
+  const access = await getAccess();
+  if (!access) redirect('/login');
+  const { profile, perms } = access;
+  if (!(await videoTablesReady())) return <MigrationNotice isAdmin={isAdminRole(profile.role)} />;
   const db = await createClient();
 
   const { data: video } = await db.from('video_overview').select('*').eq('id', id).maybeSingle<VideoOverview>();
@@ -72,9 +79,13 @@ export default async function VideoDetailPage({ params }: { params: Promise<{ id
   const latestByRole = REVIEWER_ROLES.map((role) => ({ role, review: revs.find((r) => r.reviewer_role === role && r.version_id === current?.id) }));
 
   const isReviewer = REVIEWER_ROLES.includes(profile.role);
-  const isAdmin = profile.role === 'admin';
-  const canRevise =
-    (isAdmin || (profile.role === 'designer' && video.designer_id === profile.id)) && !['published', 'rejected', 'final_four'].includes(video.status);
+  const canApprove = perms.has('approve_content');
+  const canReject = perms.has('reject_content');
+  const ownsOrAdmin = isAdminRole(profile.role) || video.designer_id === profile.id;
+  const canRevise = perms.has('upload_videos') && ownsOrAdmin && !['published', 'rejected', 'final_four'].includes(video.status);
+  const canDelete =
+    perms.has('delete_content') && ownsOrAdmin && video.status !== 'final_four' && (isAdminRole(profile.role) || ['new', 'under_review', 'changes_required'].includes(video.status));
+  const social = ['manager_approved', 'final_four', 'published'].includes(video.status) ? await loadSocialPanel('video', video.id, perms).catch(() => null) : null;
   const lastDecision = decs[0];
   const timeline = [
     ...revs.map((r) => ({ kind: 'review' as const, at: r.created_at, r })),
@@ -156,10 +167,19 @@ export default async function VideoDetailPage({ params }: { params: Promise<{ id
           {isReviewer && video.status !== 'published' && (
             <ReviewPanel posterId={video.id} apiBase={`/api/videos/${video.id}`} role={profile.role} version={video.current_version} />
           )}
-          {isAdmin && (
-            <ManagerPanel posterId={video.id} apiBase={`/api/videos/${video.id}`} noun="video" status={video.status} finalFourCount={selectedCount} />
+          {(canApprove || canReject) && (
+            <ManagerPanel
+              posterId={video.id}
+              apiBase={`/api/videos/${video.id}`}
+              noun="video"
+              status={video.status}
+              finalFourCount={selectedCount}
+              allow={{ approve: canApprove, reject: canReject }}
+            />
           )}
+          {social && <SocialPublishPanel {...social} />}
           {canRevise && <VideoRevisionUpload videoId={video.id} nextVersion={video.current_version + 1} maxBytes={VIDEO_MAX_BYTES} />}
+          {canDelete && <DeleteContentButton kind="video" id={video.id} title={video.title} />}
 
           <div className="card p-4">
             <h3 className="mb-3 font-semibold">Feedback & decision history</h3>

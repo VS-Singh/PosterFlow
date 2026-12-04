@@ -1,49 +1,72 @@
 import Link from 'next/link';
 import { Images, Clapperboard, AlertTriangle, Gavel, MessageSquare, UploadCloud, Film, Trophy, Send, Scale } from 'lucide-react';
-import { requireProfile } from '@/lib/auth';
-import { getCurrentVerdicts, getPosters, getTeam } from '@/lib/data';
-import { getCurrentVideoVerdicts, getVideos } from '@/lib/videos';
+import { redirect } from 'next/navigation';
+import { getAccess } from '@/lib/access';
+import { getCurrentVerdicts, getTeam } from '@/lib/data';
+import { getCurrentVideoVerdicts, videoTablesReady } from '@/lib/videos';
+import { listContent, overviewCounts, PAGE_SIZE, type ContentFilters } from '@/lib/content';
 import { getRecentDecisions, getRecentFeedback, getTitles } from '@/lib/dashboard';
 import { createClient } from '@/lib/supabase/server';
 import { getDriveSettings } from '@/lib/drive';
-import { formatDate, timeAgo } from '@/lib/time';
+import { timeAgo } from '@/lib/time';
+import { ContentBoard, type BoardState, type ContentType, type GroupFilter } from '@/components/ContentBoard';
 import { PosterCard, PosterGrid } from '@/components/PosterCard';
 import { VideoCard } from '@/components/VideoCard';
-import { ContentBoard, type BoardState, type ContentType, type GroupFilter } from '@/components/ContentBoard';
 import { ActivityList, type ActivityRow } from '@/components/ActivityList';
 import { MigrationNotice } from '@/components/MigrationNotice';
-import { Alert, Avatar, StatusBadge, VerdictBadge } from '@/components/ui';
-import { ACTION_LABELS, type Review } from '@/lib/types';
+import { Alert, Avatar, VerdictBadge } from '@/components/ui';
+import { ACTION_LABELS, CREATOR_ROLES, isAdminRole, type PosterOverview, type Review, type VideoOverview } from '@/lib/types';
 
 export const metadata = { title: 'Dashboard' };
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (sp: SP, k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '');
 
-function toRecord(map: Map<string, Review[]>) {
-  return Object.fromEntries(map.entries()) as Record<string, Review[]>;
-}
-
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const profile = await requireProfile();
+  const access = await getAccess();
+  if (!access) redirect('/login');
+  const { profile, perms } = access;
   const sp = await searchParams;
-  const isAdmin = profile.role === 'admin';
-  const canUpload = profile.role === 'designer' || isAdmin;
+  const isAdmin = isAdminRole(profile.role);
+  const canUpload = perms.has('upload_posters');
+  const canDecide = perms.has('approve_content') || perms.has('reject_content');
+  const canIntegrations = perms.has('manage_integrations');
+  const videosReady = await videoTablesReady();
 
-  // Load ALL posters and videos once; the board filters them instantly in the browser.
-  const [posters, team, videoResult] = await Promise.all([getPosters({}), getTeam(), getVideos({})]);
-  const videosReady = videoResult.ready;
-  const videos = videoResult.videos;
-  const [posterVerdicts, videoVerdicts] = await Promise.all([
-    getCurrentVerdicts(posters),
-    videosReady ? getCurrentVideoVerdicts(videos) : Promise.resolve(new Map<string, Review[]>()),
+  // Initial board state comes from the URL, so a shared link opens the same view.
+  const status = one(sp, 'status');
+  const typeParam = one(sp, 'type') || one(sp, 'asset');
+  const initialState: BoardState = {
+    group: (['passed', 'failed', 'pending', 'in_review'].includes(status) ? status : 'all') as GroupFilter,
+    type: (['posters', 'videos'].includes(typeParam) ? typeParam : 'all') as ContentType,
+    q: one(sp, 'q'),
+    from: /^\d{4}-\d{2}-\d{2}$/.test(one(sp, 'from')) ? one(sp, 'from') : '',
+    to: /^\d{4}-\d{2}-\d{2}$/.test(one(sp, 'to')) ? one(sp, 'to') : '',
+    designer: /^[0-9a-f-]{36}$/i.test(one(sp, 'designer')) ? one(sp, 'designer') : '',
+  };
+  const filters: ContentFilters = { ...initialState };
+
+  // Everything below runs together: none of it depends on the other results.
+  const db = await createClient();
+  const [team, overview, board, awaitingP, awaitingV, feedback, decisions, { data: activity }, driveSettings] = await Promise.all([
+    getTeam(),
+    overviewCounts(),
+    listContent(filters, 1),
+    db.from('poster_overview').select('*').eq('status', 'reviewed').order('created_at', { ascending: false }).limit(5),
+    videosReady ? db.from('video_overview').select('*').eq('status', 'reviewed').order('created_at', { ascending: false }).limit(4) : Promise.resolve({ data: [] as VideoOverview[] }),
+    getRecentFeedback(6, { posters: true, videos: videosReady }),
+    getRecentDecisions(6, { posters: true, videos: videosReady }),
+    db.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(10),
+    canIntegrations ? getDriveSettings().catch(() => null) : Promise.resolve(null),
+  ]);
+  const acts = (activity ?? []) as ActivityRow[];
+  const awaitingPosters = (awaitingP.data ?? []) as PosterOverview[];
+  const awaitingVideos = (awaitingV.data ?? []) as VideoOverview[];
+  const [awaitingVerdicts, awaitingPosterVerdicts] = await Promise.all([
+    getCurrentVideoVerdicts(awaitingVideos).then((m) => Object.fromEntries(m.entries()) as Record<string, Review[]>),
+    getCurrentVerdicts(awaitingPosters).then((m) => Object.fromEntries(m.entries()) as Record<string, Review[]>),
   ]);
 
-  const include = { posters: true, videos: videosReady };
-  const [feedback, decisions] = await Promise.all([getRecentFeedback(6, include), getRecentDecisions(6, include)]);
-  const db = await createClient();
-  const { data: activity } = await db.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(10);
-  const acts = (activity ?? []) as ActivityRow[];
   const titles = await getTitles(
     [...new Set([...feedback, ...decisions].filter((x) => x.asset === 'poster').map((x) => x.assetId).concat(acts.map((a) => a.poster_id).filter(Boolean) as string[]))],
     videosReady ? [...new Set([...feedback, ...decisions].filter((x) => x.asset === 'video').map((x) => x.assetId).concat(acts.map((a) => a.video_id).filter(Boolean) as string[]))] : [],
@@ -51,52 +74,29 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const people = new Map(team.map((m) => [m.id, m]));
 
   let driveWarning: string | null = null;
-  if (isAdmin) {
-    const s = await getDriveSettings().catch(() => null);
-    if (!s?.refresh_token_encrypted) driveWarning = 'Google Drive is not connected, so designers cannot upload yet.';
-    else if (!s.folder_id) driveWarning = 'Google Drive is connected but no destination folder is set.';
-    else if (!s.last_test_ok) driveWarning = 'Run the Google Drive upload & retrieval test to confirm the integration works.';
+  if (canIntegrations) {
+    if (!driveSettings?.refresh_token_encrypted) driveWarning = 'Google Drive is not connected, so designers cannot upload yet.';
+    else if (!driveSettings.folder_id) driveWarning = 'Google Drive is connected but no destination folder is set.';
+    else if (!driveSettings.last_test_ok) driveWarning = 'Run the Google Drive upload & retrieval test to confirm the integration works.';
   }
 
-  // Board state from the URL (also accepts the older ?asset= parameter).
-  const status = one(sp, 'status');
-  const typeParam = one(sp, 'type') || one(sp, 'asset');
-  const initial: BoardState = {
-    group: (['passed', 'failed', 'pending', 'in_review'].includes(status) ? status : 'all') as GroupFilter,
-    type: (['posters', 'videos'].includes(typeParam) ? typeParam : 'all') as ContentType,
-    q: one(sp, 'q'),
-    from: one(sp, 'from'),
-    to: one(sp, 'to'),
-    designer: one(sp, 'designer'),
-  };
-  const designers = team
-    .filter((m) => m.role === 'designer' || m.role === 'admin' || posters.some((p) => p.designer_id === m.id) || videos.some((v) => v.designer_id === m.id))
-    .map((m) => ({ id: m.id, name: m.full_name }));
-
-  const awaitingPosters = posters.filter((p) => p.status === 'reviewed');
-  const awaitingVideos = videos.filter((v) => v.status === 'reviewed');
-  const overview = [
-    { label: 'Total posters', value: posters.length, icon: Images },
-    { label: 'Total videos', value: videosReady ? videos.length : '—', icon: Clapperboard },
-    { label: 'Awaiting decision', value: awaitingPosters.length + awaitingVideos.length, icon: Scale },
-    { label: 'Final Four', value: posters.filter((p) => p.status === 'final_four').length + videos.filter((v) => v.status === 'final_four').length, icon: Trophy },
-    { label: 'Published', value: posters.filter((p) => p.status === 'published').length + videos.filter((v) => v.status === 'published').length, icon: Send },
+  const overviewCards = [
+    { label: 'Total posters', value: overview.totalPosters, icon: Images },
+    { label: 'Total videos', value: videosReady ? overview.totalVideos : '—', icon: Clapperboard },
+    { label: 'Awaiting decision', value: overview.awaiting, icon: Scale },
+    { label: 'Final Four', value: overview.finalFour, icon: Trophy },
+    { label: 'Published', value: overview.published, icon: Send },
   ];
-  const recentUploads = [
-    ...posters.map((p) => ({ kind: 'poster' as const, id: p.id, title: p.title, status: p.status, at: p.created_at, by: p.designer_name })),
-    ...videos.map((v) => ({ kind: 'video' as const, id: v.id, title: v.title, status: v.status, at: v.created_at, by: v.designer_name })),
-  ]
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 6);
+  const designers = team
+    .filter((m) => CREATOR_ROLES.includes(m.role))
+    .map((m) => ({ id: m.id, name: m.full_name }));
   const hrefFor = (kind: 'poster' | 'video', id: string) => (kind === 'poster' ? `/posters/${id}` : `/videos/${id}`);
   const titleFor = (kind: 'poster' | 'video', id: string) =>
     (kind === 'poster' ? titles.posters.get(id) : titles.videos.get(id)) ?? (kind === 'poster' ? 'a poster' : 'a video');
 
   return (
     <>
-      {/* Overview hero */}
       <section className="relative mb-6 overflow-hidden rounded-3xl bg-navy-900 px-5 py-6 text-white shadow-lift sm:px-7">
-        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-brand-500/15 blur-2xl" aria-hidden />
         <div className="relative flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-500">{isAdmin ? 'Manager dashboard' : 'Dashboard'}</p>
@@ -117,7 +117,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           )}
         </div>
         <dl className="relative mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {overview.map(({ label, value, icon: Icon }) => (
+          {overviewCards.map(({ label, value, icon: Icon }) => (
             <div key={label} className="rounded-2xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-navy-200">
                 <Icon className="h-3.5 w-3.5 text-brand-500" /> {label}
@@ -144,22 +144,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      {isAdmin && awaitingPosters.length + awaitingVideos.length > 0 && (
+      {canDecide && awaitingPosters.length + awaitingVideos.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-1 text-base font-semibold">Awaiting your decision ({awaitingPosters.length + awaitingVideos.length})</h2>
+          <h2 className="mb-1 text-base font-semibold text-navy-950">Awaiting your decision ({overview.awaiting})</h2>
           <p className="mb-3 text-sm text-slate-500">Both reviewers passed these. Give final approval, request changes or reject.</p>
           <div className="space-y-4">
             {awaitingPosters.length > 0 && (
               <PosterGrid>
-                {awaitingPosters.slice(0, 5).map((p) => (
-                  <PosterCard key={p.id} poster={p} verdicts={posterVerdicts.get(p.id)} />
+                {awaitingPosters.map((p) => (
+                  <PosterCard key={p.id} poster={p} verdicts={awaitingPosterVerdicts[p.id]} />
                 ))}
               </PosterGrid>
             )}
             {awaitingVideos.length > 0 && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                {awaitingVideos.slice(0, 4).map((v) => (
-                  <VideoCard key={v.id} video={v} verdicts={videoVerdicts.get(v.id)} />
+                {awaitingVideos.map((v) => (
+                  <VideoCard key={v.id} video={v} verdicts={awaitingVerdicts[v.id]} />
                 ))}
               </div>
             )}
@@ -168,46 +168,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       )}
 
       <ContentBoard
-        posters={posters}
-        videos={videos}
-        posterVerdicts={toRecord(posterVerdicts)}
-        videoVerdicts={toRecord(videoVerdicts)}
+        initialData={board}
+        initialState={initialState}
         designers={designers}
         videosReady={videosReady}
         canUpload={canUpload}
-        initial={initial}
       />
+      <p className="mt-2 text-xs text-slate-400">{PAGE_SIZE} items per page.</p>
 
       {/* Recent activity */}
       <div className="mt-10 grid gap-6 lg:grid-cols-2 2xl:grid-cols-4">
-        <section>
-          <h2 className="mb-3 text-base font-semibold">Recent uploads</h2>
-          <div className="card">
-            {recentUploads.length === 0 ? (
-              <p className="px-4 py-6 text-sm text-slate-500">Nothing uploaded yet.</p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {recentUploads.map((u) => (
-                  <li key={u.kind + u.id}>
-                    <Link href={hrefFor(u.kind, u.id)} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-50 text-navy-700">
-                        {u.kind === 'poster' ? <Images className="h-4 w-4" /> : <Clapperboard className="h-4 w-4" />}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-navy-950">{u.title}</span>
-                        <span className="block truncate text-xs text-slate-500">{u.by} · {formatDate(u.at)}</span>
-                      </span>
-                      <StatusBadge status={u.status} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-
-        <section>
-          <h2 className="mb-3 text-base font-semibold">Recent team feedback</h2>
+        <section className="min-w-0">
+          <h2 className="mb-3 text-base font-semibold text-navy-950">Recent team feedback</h2>
           <div className="card">
             {feedback.length === 0 ? (
               <p className="px-4 py-6 text-sm text-slate-500">No reviews or comments yet.</p>
@@ -237,8 +209,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </section>
 
-        <section>
-          <h2 className="mb-3 text-base font-semibold">Recent manager decisions</h2>
+        <section className="min-w-0">
+          <h2 className="mb-3 text-base font-semibold text-navy-950">Recent manager decisions</h2>
           <div className="card">
             {decisions.length === 0 ? (
               <p className="px-4 py-6 text-sm text-slate-500">No manager decisions yet.</p>
@@ -266,8 +238,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </section>
 
-        <section>
-          <h2 className="mb-3 text-base font-semibold">{isAdmin ? 'Team activity' : 'Your recent activity'}</h2>
+        <section className="min-w-0">
+          <h2 className="mb-3 text-base font-semibold text-navy-950">{isAdmin ? 'Team activity' : 'Your recent activity'}</h2>
           <div className="card">
             <ActivityList rows={acts} people={people} posterTitles={titles.posters} videoTitles={titles.videos} />
           </div>

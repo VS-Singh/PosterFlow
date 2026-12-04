@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission, canActOnContent } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getDrive, createFolder, startResumableUpload, cancelResumableUpload, classifyDriveError } from '@/lib/drive';
 import { isMissingRelation } from '@/lib/videos';
@@ -22,7 +23,7 @@ const EXT_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', 
  * Body: { fileName, size, mimeType, posterId? (revision), title, description, campaign, platform, caption, hashtags, notes }
  */
 export const POST = handleApi(async (req: Request) => {
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters');
   const body = await req.json().catch(() => ({}));
   const db = createAdminClient();
 
@@ -49,7 +50,7 @@ export const POST = handleApi(async (req: Request) => {
       // ---- Revision (same rules as POST /api/posters/[id]/versions) ----
       const { data: poster } = await db.from('posters').select('*').eq('id', posterId).maybeSingle();
       if (!poster) throw new ApiError(404, 'Poster not found.');
-      if (profile.role === 'designer' && poster.designer_id !== profile.id) throw new ApiError(403, 'Only the poster’s designer can upload a revision.');
+      if (!canActOnContent(profile, poster.designer_id)) throw new ApiError(403, 'Only the poster’s designer can upload a revision.');
       if (poster.status === 'published') throw new ApiError(409, 'This poster is already published and cannot be revised.');
       if (poster.status === 'rejected') throw new ApiError(409, 'This poster was rejected by the manager. Upload it as a new poster instead.');
       if (poster.status === 'final_four') throw new ApiError(409, 'This poster is in the Final Four. Ask the manager to remove it before uploading a revision.');

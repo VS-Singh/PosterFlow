@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { getDrive, verifyFolder, DriveNotReadyError } from '@/lib/drive';
 import { createAdminClient } from '@/lib/supabase/server';
 import { logActivity } from '@/lib/workflow';
@@ -15,7 +16,7 @@ function parseFolderId(input: string): string | null {
 }
 
 export const POST = handleApi(async (req: Request) => {
-  const profile = await requireApiProfile(['admin']);
+  const { profile } = await requirePermission('manage_integrations');
   const body = await req.json().catch(() => ({}));
   const folderId = parseFolderId(String(body.folderId ?? ''));
   if (!folderId) throw new ApiError(400, 'Enter a valid Google Drive folder ID or folder URL.');

@@ -1,5 +1,6 @@
 import { Send, ExternalLink, Clapperboard } from 'lucide-react';
-import { requireProfile } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { getAccess } from '@/lib/access';
 import { createClient } from '@/lib/supabase/server';
 import { getCurrentVerdicts } from '@/lib/data';
 import { getCurrentVideoVerdicts, isMissingRelation } from '@/lib/videos';
@@ -23,8 +24,10 @@ interface RecordRow {
 }
 
 export default async function PublishingPage() {
-  const profile = await requireProfile();
-  const isAdmin = profile.role === 'admin';
+  const access = await getAccess();
+  if (!access) redirect('/login');
+  // "Mark as published" needs "Approve content" (same as the API).
+  const isAdmin = access.perms.has('approve_content');
   const db = await createClient();
 
   const [{ data: batches }, { data: records }] = await Promise.all([

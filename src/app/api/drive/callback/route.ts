@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getCurrentProfile } from '@/lib/auth';
+import { getAccess, logAudit } from '@/lib/access';
 import { exchangeCode, driveErrorMessage, DRIVE_SCOPES } from '@/lib/drive';
 import { encryptSecret } from '@/lib/crypto';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -17,10 +17,11 @@ function back(req: NextRequest, params: Record<string, string>) {
 
 /** Google redirects here after consent. Stores the encrypted refresh token server-side. */
 export async function GET(req: NextRequest) {
-  const profile = await getCurrentProfile();
-  if (!profile || profile.role !== 'admin') {
-    return back(req, { error: 'Only a signed-in admin can connect Google Drive.' });
+  const access = await getAccess();
+  if (!access || !access.perms.has('manage_integrations')) {
+    return back(req, { error: 'Only a signed-in member with “Manage integrations” permission can connect Google Drive.' });
   }
+  const profile = access.profile;
 
   const sp = req.nextUrl.searchParams;
   if (sp.get('error')) return back(req, { error: `Google returned: ${sp.get('error')}` });
@@ -61,6 +62,7 @@ export async function GET(req: NextRequest) {
       .eq('id', 1);
     if (error) throw new Error(error.message);
     await logActivity({ actorId: profile.id, action: 'drive.connected', entityType: 'settings', details: { email } });
+    await logAudit({ actorId: profile.id, action: 'integration.drive_connected', targetType: 'integration', targetId: 'google_drive', details: { email } });
     return back(req, { connected: '1' });
   } catch (e) {
     return back(req, { error: `Could not complete Google authorization: ${driveErrorMessage(e)}` });

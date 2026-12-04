@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { logActivity } from '@/lib/workflow';
 
@@ -9,7 +10,7 @@ type Ctx = { params: Promise<{ recordId: string }> };
 /** Mark a queued Final Four poster as published. When the whole batch is published, the batch closes. */
 export const POST = handleApi(async (req: Request, { params }: Ctx) => {
   const { recordId } = await params;
-  const profile = await requireApiProfile(['admin']);
+  const { profile } = await requirePermission('approve_content');
   const body = await req.json().catch(() => ({}));
   const postUrl = typeof body.postUrl === 'string' && body.postUrl.trim() ? body.postUrl.trim().slice(0, 500) : null;
   if (postUrl && !/^https?:\/\//i.test(postUrl)) throw new ApiError(400, 'The post link must start with http:// or https://');

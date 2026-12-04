@@ -54,7 +54,7 @@ export function SlideViewer({ posterId, versionId, slides, title }: { posterId: 
           <li key={s.slide_number}>
             <button type="button" onClick={() => setOpen(s.slide_number)} className="group relative block w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100" aria-label={`View slide ${s.slide_number}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src(s.slide_number)} alt={`Slide ${s.slide_number}`} loading="lazy" className="aspect-[4/5] w-full object-cover transition group-hover:opacity-90" />
+              <img src={`/api/posters/${posterId}/thumb?v=${versionId}&slide=${s.slide_number}`} alt={`Slide ${s.slide_number}`} loading="lazy" decoding="async" className="aspect-[4/5] w-full object-cover transition group-hover:opacity-90" />
               <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-navy-900 text-[11px] font-semibold text-white">{s.slide_number}</span>
             </button>
           </li>

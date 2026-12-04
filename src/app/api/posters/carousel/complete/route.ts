@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getDrive, classifyDriveError } from '@/lib/drive';
 import { completeCarouselPost } from '@/lib/poster-upload';
@@ -12,7 +13,7 @@ export const maxDuration = 60;
  * from them, in slide order. Body: { groupId, width?, height? }.
  */
 export const POST = handleApi(async (req: Request) => {
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters');
   const body = await req.json().catch(() => ({}));
   const groupId = typeof body.groupId === 'string' ? body.groupId : '';
   if (!/^[0-9a-f-]{36}$/i.test(groupId)) throw new ApiError(400, 'Missing carousel reference. Please upload the carousel again.');

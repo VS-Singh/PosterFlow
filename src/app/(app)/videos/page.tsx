@@ -1,7 +1,9 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { Clapperboard, LayoutGrid, List, UploadCloud } from 'lucide-react';
-import { requireProfile } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { getAccess } from '@/lib/access';
+import { isAdminRole } from '@/lib/types';
 import { getTeam, parseFilters } from '@/lib/data';
 import { getCurrentVideoVerdicts, getVideoCampaigns, getVideos } from '@/lib/videos';
 import { FilterBar } from '@/components/FilterBar';
@@ -14,11 +16,13 @@ export const metadata = { title: 'Video Gallery' };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function VideoGalleryPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const profile = await requireProfile();
+  const access = await getAccess();
+  if (!access) redirect('/login');
+  const { profile, perms } = access;
   const sp = await searchParams;
   const filters = { ...parseFilters(sp), campaign: typeof sp.campaign === 'string' ? sp.campaign : undefined };
   const view = sp.view === 'list' ? 'list' : 'grid';
-  const canUpload = profile.role === 'designer' || profile.role === 'admin';
+  const canUpload = perms.has('upload_videos');
 
   const [{ ready, videos }, team, campaigns] = await Promise.all([getVideos(filters), getTeam(), getVideoCampaigns().catch(() => [])]);
   const verdicts = ready ? await getCurrentVideoVerdicts(videos) : new Map();
@@ -56,7 +60,7 @@ export default async function VideoGalleryPage({ searchParams }: { searchParams:
       />
 
       {!ready ? (
-        <MigrationNotice isAdmin={profile.role === 'admin'} />
+        <MigrationNotice isAdmin={isAdminRole(profile.role)} />
       ) : (
         <>
           <Suspense>

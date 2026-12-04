@@ -24,6 +24,8 @@ export function PosterPreview({
 }) {
   const [open, setOpen] = useState(false);
   const src = `/api/posters/${posterId}/image${versionId ? `?v=${versionId}` : ''}`;
+  // Grid uses a small Drive thumbnail; the lightbox below loads the full original.
+  const thumb = `/api/posters/${posterId}/thumb${versionId ? `?v=${versionId}` : ''}`;
   return (
     <>
       <button
@@ -33,7 +35,7 @@ export function PosterPreview({
         aria-label={`Preview ${title}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={title} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover/img:scale-[1.03]" />
+        <img src={thumb} alt={title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover/img:scale-[1.03]" />
         <span className="absolute inset-0 flex items-center justify-center bg-navy-950/0 opacity-0 transition group-hover/img:bg-navy-950/30 group-hover/img:opacity-100">
           <span className="flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-navy-900 shadow">
             <ZoomIn className="h-3.5 w-3.5" /> Preview

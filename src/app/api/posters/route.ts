@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getDrive, createFolder, uploadToDrive, DriveNotReadyError, driveErrorMessage } from '@/lib/drive';
 import { readImageFile, intOrNull, str } from '@/lib/uploads';
@@ -25,7 +26,7 @@ export const GET = handleApi(async () => {
 
 /** POST (multipart) → upload ONE new poster to Google Drive and register it. */
 export const POST = handleApi(async (req: Request) => {
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters');
   const db = createAdminClient();
 
   const form = await req.formData().catch(() => {

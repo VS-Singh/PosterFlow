@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission, canActOnContent } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { logActivity } from '@/lib/workflow';
 import { PLATFORMS } from '@/lib/types';
+import { deleteContent } from '@/lib/content-delete';
 
 export const runtime = 'nodejs';
 type Ctx = { params: Promise<{ id: string }> };
@@ -10,11 +12,11 @@ type Ctx = { params: Promise<{ id: string }> };
 /** Edit poster details (designer who owns it, or admin). */
 export const PATCH = handleApi(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('edit_content');
   const db = createAdminClient();
   const { data: poster } = await db.from('posters').select('id,designer_id,status').eq('id', id).maybeSingle();
   if (!poster) throw new ApiError(404, 'Poster not found.');
-  if (profile.role === 'designer' && poster.designer_id !== profile.id) throw new ApiError(403, 'You can only edit your own posters.');
+  if (!canActOnContent(profile, poster.designer_id)) throw new ApiError(403, 'You can only edit your own posters.');
   if (poster.status === 'published') throw new ApiError(409, 'Published posters cannot be edited.');
 
   const body = await req.json().catch(() => ({}));
@@ -32,4 +34,11 @@ export const PATCH = handleApi(async (req: Request, { params }: Ctx) => {
   if (error) throw new Error(error.message);
   await logActivity({ actorId: profile.id, action: 'poster.edited', entityType: 'poster', entityId: id, posterId: id, details: { fields: Object.keys(patch) } });
   return NextResponse.json({ ok: true });
+});
+
+/** Delete a poster (see lib/content-delete for the rules). */
+export const DELETE = handleApi(async (_req: Request, { params }: Ctx) => {
+  const { id } = await params;
+  const { profile } = await requirePermission('delete_content');
+  return NextResponse.json({ ok: true, ...(await deleteContent(profile, 'poster', id)) });
 });

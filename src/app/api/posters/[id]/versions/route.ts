@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireApiProfile, handleApi, ApiError } from '@/lib/auth';
+import { handleApi, ApiError } from '@/lib/auth';
+import { requirePermission, canActOnContent } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getDrive, createFolder, uploadToDrive, DriveNotReadyError, driveErrorMessage } from '@/lib/drive';
 import { readImageFile, intOrNull, str } from '@/lib/uploads';
@@ -13,12 +14,12 @@ type Ctx = { params: Promise<{ id: string }> };
 /** Upload a revised version. Reviews restart on the new version. */
 export const POST = handleApi(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const profile = await requireApiProfile(['designer', 'admin']);
+  const { profile } = await requirePermission('upload_posters');
   const db = createAdminClient();
 
   const { data: poster } = await db.from('posters').select('*').eq('id', id).maybeSingle();
   if (!poster) throw new ApiError(404, 'Poster not found.');
-  if (profile.role === 'designer' && poster.designer_id !== profile.id) {
+  if (!canActOnContent(profile, poster.designer_id)) {
     throw new ApiError(403, 'Only the poster’s designer can upload a revision.');
   }
   if (poster.status === 'published') throw new ApiError(409, 'This poster is already published and cannot be revised.');

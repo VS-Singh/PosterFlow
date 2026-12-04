@@ -1,15 +1,15 @@
-import { requireProfile } from '@/lib/auth';
+import { requirePagePermission } from '@/lib/access';
 import { createClient } from '@/lib/supabase/server';
 import { getTeam } from '@/lib/data';
 import { dayKey, monthKey } from '@/lib/time';
 import { ActivityList, type ActivityRow } from '@/components/ActivityList';
 import { PageHeader } from '@/components/ui';
-import { ROLE_LABELS } from '@/lib/types';
+import { CREATOR_ROLES, ROLE_LABELS } from '@/lib/types';
 
 export const metadata = { title: 'Reports & Activity' };
 
 export default async function ReportsPage() {
-  await requireProfile(['admin']);
+  await requirePagePermission('view_reports');
   const db = await createClient();
   const since = new Date(Date.now() - 365 * 86400000).toISOString();
 
@@ -119,7 +119,7 @@ export default async function ReportsPage() {
                   {t.full_name} <span className="text-xs text-gray-400">· {ROLE_LABELS[t.role]}</span>
                 </span>
                 <span className="shrink-0 text-xs text-gray-600 tabular-nums">
-                  {t.role === 'designer' || t.role === 'admin' ? `${uploadsToday} today · ${uploads} total` : `${rv} reviews`}
+                  {CREATOR_ROLES.includes(t.role) ? `${uploadsToday} today · ${uploads} total` : `${rv} reviews`}
                 </span>
               </li>
             ))}

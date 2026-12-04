@@ -1,5 +1,5 @@
 import { Images } from 'lucide-react';
-import { requireProfile } from '@/lib/auth';
+import { requirePagePermission } from '@/lib/access';
 import { getCurrentVerdicts, getPosters, getUploadsToday } from '@/lib/data';
 import { getDriveSettings } from '@/lib/drive';
 import { createClient } from '@/lib/supabase/server';
@@ -14,7 +14,7 @@ export const metadata = { title: 'Upload Posters' };
 const LIMIT = Number(process.env.DAILY_UPLOAD_LIMIT || 10);
 
 export default async function UploadPage() {
-  const profile = await requireProfile(['designer', 'admin']);
+  const { profile } = await requirePagePermission('upload_posters');
   const [used, settings, mine] = await Promise.all([
     getUploadsToday(profile.id),
     getDriveSettings().catch(() => null),
