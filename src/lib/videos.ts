@@ -1,5 +1,6 @@
 import 'server-only';
 import { createAdminClient, createClient } from './supabase/server';
+import { queueMirror } from './mirror-hook';
 import type { PosterStatus, Review, VideoOverview } from './types';
 
 /** Max video size in MB. Configurable; videos never pass through memory whole, so this can be large. */
@@ -78,6 +79,7 @@ export async function logVideoActivity(entry: {
       details: entry.details ?? {},
     });
   if (error) console.error('[activity] failed to log video activity', error.message);
+  queueMirror('video', entry.videoId);
 }
 
 export interface VideoFilters {

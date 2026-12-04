@@ -88,6 +88,35 @@ Supabase's built-in email sender allows only a few emails per hour. For a team, 
 custom SMTP in Supabase → Authentication → Emails (SMTP settings).
 Add `<production URL>/auth/confirm` under Authentication → URL Configuration → *Redirect URLs*.
 
+## Backups and records in Google Drive
+
+Media has always lived in Google Drive. Records (posters, reviews, comments, approvals,
+publishing, logs) live in the Supabase database, which enforces numbering, limits and
+all-or-nothing changes. Drive now also holds a complete, verified copy of those records:
+
+| What | Where in Drive | When |
+|---|---|---|
+| Full JSON backup of every table (no tokens or secrets) | `<root>/PosterFlow Backups/`, newest 30 kept | Nightly, or **Admin Settings → Backups & Drive → Back up now** |
+| `poster.json` / `video.json` with the item's full history | Inside each poster's or video's own folder | Right after every change, plus a nightly catch-up |
+| Activity and audit logs older than 12 months | `<root>/PosterFlow Archive/`, one file per table per month | Nightly. Rows are removed from the database only after the file is read back and every row is confirmed. |
+
+**Verification** runs nightly. It compares every Drive record with the database: content
+hash, plus Drive's own checksum to catch hand edits. It also fully re-reads a sample of files
+and opens the latest backup to confirm all tables are present and no secrets are in it. The
+**Backups & Drive** tab counts consecutive clean days. After 14 clean days, the Drive copy can
+be relied on for recovery.
+
+**Setup:** add `CRON_SECRET` to Vercel (see `VERCEL_ENV_CHECKLIST.md`) and redeploy.
+`vercel.json` schedules `/api/cron/nightly` daily at 20:30 UTC (02:00 IST). On the Hobby plan
+Vercel may start it at any point within that hour.
+
+**Keep the backup folders private:** share the root PosterFlow folder only with people who need
+it. Anyone with edit access to Drive can edit or delete files there. PosterFlow detects
+edited records, but it can't stop the edits.
+
+**Monthly:** download `PosterFlow Backups` (or use Google Takeout) to a computer or an external
+drive, as an offline copy in case the Google account itself is lost.
+
 ## Facebook and Instagram publishing (Meta)
 
 PosterFlow publishes through Meta's official Graph API. Tokens stay on the server,

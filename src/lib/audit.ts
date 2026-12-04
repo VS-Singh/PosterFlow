@@ -38,6 +38,10 @@ const LABELS: Record<string, string> = {
   'integration.meta_disconnected': 'Disconnected Facebook/Instagram',
   'integration.meta_synced': 'Refreshed Facebook/Instagram',
   'integration.drive_connected': 'Connected Google Drive',
+  'maintenance.backup': 'Backed up the database to Drive',
+  'maintenance.mirrors': 'Synced Drive records',
+  'maintenance.verify': 'Verified the Drive copy',
+  'maintenance.archive': 'Archived old logs to Drive',
 };
 export const auditLabel = (a: string) => LABELS[a] ?? a;
 
@@ -62,6 +66,12 @@ export function auditSummary(r: AuditRow): string {
   const to = d.to as Record<string, unknown> | string | undefined;
   if (to && typeof to === 'object' && to.role) parts.push(`→ ${String(to.role).replace('_', ' ')}`);
   if (d.page) parts.push(`Page: ${d.page}`);
+  if (r.action.startsWith('maintenance.')) {
+    parts.push(d.ok ? 'OK' : 'FAILED');
+    if (d.trigger) parts.push(String(d.trigger));
+    if (d.file) parts.push(String(d.file));
+    if (r.action === 'maintenance.verify' && d.ok) parts.push(d.clean ? 'everything matches' : 'differences found');
+  }
   if (d.error) parts.push(`Error: ${String(d.error).slice(0, 120)}`);
   return parts.join(' · ');
 }

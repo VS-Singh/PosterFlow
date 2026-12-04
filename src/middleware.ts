@@ -3,7 +3,8 @@ import { createServerClient } from '@supabase/ssr';
 
 // /auth/confirm: invitation & password-reset links (session comes from the link).
 // /api/public-media: short-lived signed media links Meta downloads when publishing.
-const PUBLIC_PATHS = ['/login', '/auth/confirm', '/api/drive/callback', '/api/public-media'];
+// /api/cron: Vercel Cron (no user session); the route checks CRON_SECRET itself.
+const PUBLIC_PATHS = ['/login', '/auth/confirm', '/api/drive/callback', '/api/public-media', '/api/cron'];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });

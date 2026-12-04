@@ -1,5 +1,6 @@
 import 'server-only';
 import { createAdminClient } from './supabase/server';
+import { queueMirror } from './mirror-hook';
 import type { PosterStatus, Review } from './types';
 
 /** Statuses after which reviewer activity no longer changes the poster's status. */
@@ -71,6 +72,7 @@ export async function logActivity(entry: {
       details: entry.details ?? {},
     });
   if (error) console.error('[activity] failed to log', error.message);
+  queueMirror('poster', entry.posterId);
 }
 
 /** Returns the open publishing batch, creating one if none exists. */

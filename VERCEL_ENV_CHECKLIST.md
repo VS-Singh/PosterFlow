@@ -17,6 +17,12 @@ Set every variable for the **Production** environment in Vercel
 | `NEXT_PUBLIC_APP_URL` | No | Your Vercel URL, e.g. `https://<project>.vercel.app` | Used for the Google redirect. Set by `vercel-env.ps1 -AppUrl` |
 | `APP_TIMEZONE` | No | e.g. `Asia/Kolkata` | Read at **build time** (`next.config.mjs`) |
 
+## Nightly Drive backup (recommended)
+
+| Variable | Sensitive? | Where the value comes from | Notes |
+|---|---|---|---|
+| `CRON_SECRET` | **Yes** | Generate any long random value | Lets Vercel Cron start the nightly backup, Drive record sync, verification and log archive at 02:00 IST. Without it the schedule is off, and the free Supabase project can pause after a week of no use. |
+
 ## Social publishing (Facebook + Instagram)
 
 Leave these unset and social publishing stays off. Everything else keeps working.

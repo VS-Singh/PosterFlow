@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { ApiError, getCurrentProfile } from './auth';
 import { createAdminClient } from './supabase/server';
+import { queueMirror } from './mirror-hook';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, PERMISSION_META, type Permission } from './permissions';
 import { isAdminRole, type Profile, type Role } from './types';
 
@@ -99,4 +100,5 @@ export async function logAudit(entry: { actorId: string | null; action: string; 
       details: entry.details ?? {},
     });
   if (error && !missing(error)) console.error('[audit] failed to write', error.message);
+  if (entry.targetType === 'poster' || entry.targetType === 'video') queueMirror(entry.targetType, entry.targetId);
 }

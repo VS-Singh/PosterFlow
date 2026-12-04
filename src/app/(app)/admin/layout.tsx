@@ -14,6 +14,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: '/admin/users', label: 'Team members', show: perms.has('manage_team') },
     { href: '/admin/permissions', label: 'Roles & permissions', show: profile.role === 'super_admin' || perms.has('manage_team') },
     { href: '/admin/integrations', label: 'Integrations', show: perms.has('manage_integrations') },
+    { href: '/admin/backups', label: 'Backups & Drive', show: perms.has('manage_settings') },
     { href: '/admin/audit', label: 'Audit log', show: perms.has('manage_settings') },
   ].filter((t) => t.show);
 

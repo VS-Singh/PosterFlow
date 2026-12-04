@@ -15,6 +15,7 @@ const CATEGORIES = [
   { key: 'content.', label: 'Content' },
   { key: 'social.', label: 'Social publishing' },
   { key: 'integration.', label: 'Integrations' },
+  { key: 'maintenance.', label: 'Backups' },
 ];
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ c?: string; n?: string }> }) {
