@@ -1,0 +1,92 @@
+import { Suspense } from 'react';
+import Link from 'next/link';
+import { Clapperboard, LayoutGrid, List, UploadCloud } from 'lucide-react';
+import { requireProfile } from '@/lib/auth';
+import { getTeam, parseFilters } from '@/lib/data';
+import { getCurrentVideoVerdicts, getVideoCampaigns, getVideos } from '@/lib/videos';
+import { FilterBar } from '@/components/FilterBar';
+import { VideoCard, VideoGrid, VideoRow } from '@/components/VideoCard';
+import { MigrationNotice } from '@/components/MigrationNotice';
+import { EmptyState, PageHeader, cx } from '@/components/ui';
+
+export const metadata = { title: 'Video Gallery' };
+
+type SP = Record<string, string | string[] | undefined>;
+
+export default async function VideoGalleryPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const profile = await requireProfile();
+  const sp = await searchParams;
+  const filters = { ...parseFilters(sp), campaign: typeof sp.campaign === 'string' ? sp.campaign : undefined };
+  const view = sp.view === 'list' ? 'list' : 'grid';
+  const canUpload = profile.role === 'designer' || profile.role === 'admin';
+
+  const [{ ready, videos }, team, campaigns] = await Promise.all([getVideos(filters), getTeam(), getVideoCampaigns().catch(() => [])]);
+  const verdicts = ready ? await getCurrentVideoVerdicts(videos) : new Map();
+
+  const viewHref = (v: 'grid' | 'list') => {
+    const p = new URLSearchParams();
+    for (const [k, val] of Object.entries(sp)) if (typeof val === 'string' && k !== 'view') p.set(k, val);
+    if (v === 'list') p.set('view', 'list');
+    const s = p.toString();
+    return `/videos${s ? `?${s}` : ''}`;
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Video Gallery"
+        description={ready ? `${videos.length} video${videos.length === 1 ? '' : 's'}` : 'Upload, review and approve social media videos.'}
+        actions={
+          <>
+            <div className="inline-flex rounded-lg border border-gray-300 bg-white p-0.5" role="group" aria-label="View">
+              <Link href={viewHref('grid')} className={cx('rounded-md p-1.5', view === 'grid' ? 'bg-gray-900 text-white' : 'text-gray-500 hover:text-gray-900')} aria-label="Grid view" aria-current={view === 'grid'}>
+                <LayoutGrid className="h-4 w-4" />
+              </Link>
+              <Link href={viewHref('list')} className={cx('rounded-md p-1.5', view === 'list' ? 'bg-gray-900 text-white' : 'text-gray-500 hover:text-gray-900')} aria-label="List view" aria-current={view === 'list'}>
+                <List className="h-4 w-4" />
+              </Link>
+            </div>
+            {canUpload && (
+              <Link href="/videos/upload" className="btn-primary">
+                <UploadCloud className="h-4 w-4" /> Upload videos
+              </Link>
+            )}
+          </>
+        }
+      />
+
+      {!ready ? (
+        <MigrationNotice isAdmin={profile.role === 'admin'} />
+      ) : (
+        <>
+          <Suspense>
+            <FilterBar team={team} campaigns={campaigns} />
+          </Suspense>
+          {videos.length === 0 ? (
+            <EmptyState icon={<Clapperboard className="h-10 w-10" />} title={Object.values(filters).some(Boolean) ? 'No videos match these filters' : 'No videos yet'}>
+              {canUpload ? (
+                <>
+                  <Link href="/videos/upload" className="font-medium underline">Upload the first video</Link> to start the review process.
+                </>
+              ) : (
+                'Videos uploaded by designers will appear here.'
+              )}
+            </EmptyState>
+          ) : view === 'list' ? (
+            <ul className="card divide-y divide-gray-100">
+              {videos.map((v) => (
+                <VideoRow key={v.id} video={v} verdicts={verdicts.get(v.id)} />
+              ))}
+            </ul>
+          ) : (
+            <VideoGrid>
+              {videos.map((v) => (
+                <VideoCard key={v.id} video={v} verdicts={verdicts.get(v.id)} />
+              ))}
+            </VideoGrid>
+          )}
+        </>
+      )}
+    </>
+  );
+}
