@@ -54,6 +54,43 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           <Link href="/settings/drive" className="btn-secondary">Manage Google Drive</Link>
         </div>
       </section>
+
+      <KeyCheck />
     </div>
+  );
+}
+
+/**
+ * Which kind of Supabase keys this deployment runs with. Shows the key TYPE only, never any
+ * part of a value, so admins can confirm the legacy JWT keys are safe to disable.
+ */
+function KeyCheck() {
+  const kind = (v: string | undefined, modern: string) => (!v ? 'missing' : v.startsWith(modern) ? 'new' : v.startsWith('eyJ') ? 'legacy' : 'unknown');
+  const rows = [
+    { label: 'Server key (SUPABASE_SERVICE_ROLE_KEY)', kind: kind(process.env.SUPABASE_SERVICE_ROLE_KEY, 'sb_secret_'), modern: 'sb_secret_' },
+    { label: 'Browser key (NEXT_PUBLIC_SUPABASE_ANON_KEY)', kind: kind(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, 'sb_publishable_'), modern: 'sb_publishable_' },
+  ];
+  const allNew = rows.every((r) => r.kind === 'new');
+  return (
+    <section className="card p-5" aria-labelledby="keycheck">
+      <h2 id="keycheck" className="font-semibold text-navy-950">Supabase keys in use</h2>
+      <p className="mb-3 text-sm text-slate-500">The kind of key this deployment is running with (values are never shown).</p>
+      <ul className="space-y-1.5 text-sm">
+        {rows.map((r) => (
+          <li key={r.label} className="flex flex-wrap items-center gap-2" data-key-kind={r.kind}>
+            {r.kind === 'new' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <XCircle className="h-4 w-4 text-red-500" />}
+            <span className="text-slate-700">{r.label}:</span>
+            <span className="font-medium">
+              {r.kind === 'new' ? `new ${r.modern} key` : r.kind === 'legacy' ? 'legacy JWT key — replace it' : r.kind === 'missing' ? 'not set' : 'unrecognised format'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-slate-500">
+        {allNew
+          ? 'This deployment does not depend on the legacy JWT-based keys, so they can be disabled in Supabase (Project Settings → API Keys → Legacy).'
+          : 'Keep the legacy keys enabled in Supabase until both rows show the new key types.'}
+      </p>
+    </section>
   );
 }

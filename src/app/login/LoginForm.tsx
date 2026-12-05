@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { Alert, Spinner } from '@/components/ui';
+import { toAuthEmail } from '@/lib/login-id';
 
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
@@ -15,12 +16,18 @@ export function LoginForm({ next }: { next: string }) {
     e.preventDefault();
     setError(null);
     setLoading(true);
-    const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
+    const authEmail = toAuthEmail(email);
+    if (!authEmail) {
+      setLoading(false);
+      setError('Enter your email address or login ID.');
+      return;
+    }
+    const { error } = await createClient().auth.signInWithPassword({ email: authEmail, password });
     if (error) {
       setLoading(false);
       setError(
         /invalid login/i.test(error.message)
-          ? 'Incorrect email or password.'
+          ? 'Incorrect email/login ID or password.'
           : /banned/i.test(error.message)
             ? 'Your account has been deactivated. Contact your admin.'
             : error.message,
@@ -35,8 +42,8 @@ export function LoginForm({ next }: { next: string }) {
     <form onSubmit={onSubmit} className="space-y-4">
       {error && <Alert>{error}</Alert>}
       <div>
-        <label className="label" htmlFor="email">Email</label>
-        <input id="email" type="email" autoComplete="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <label className="label" htmlFor="email">Email or login ID</label>
+        <input id="email" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
       <div>
         <label className="label" htmlFor="password">Password</label>

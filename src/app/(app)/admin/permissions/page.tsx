@@ -17,7 +17,7 @@ export default async function PermissionsPage() {
   const [{ data: rp, error }, { data: ov }, { data: people }] = await Promise.all([
     db.from('role_permissions').select('role,permission'),
     db.from('user_permission_overrides').select('user_id,permission,granted'),
-    db.from('profiles').select('id,full_name,email,role,is_active').order('full_name'),
+    db.from('profiles').select('*').order('full_name'),
   ]);
   const migrated = !error;
   const roles: Record<string, Permission[]> = {};
@@ -30,7 +30,7 @@ export default async function PermissionsPage() {
       migrated={migrated}
       roles={roles as Record<Role, Permission[]>}
       overrides={(ov ?? []) as { user_id: string; permission: Permission; granted: boolean }[]}
-      people={((people ?? []) as Pick<Profile, 'id' | 'full_name' | 'email' | 'role' | 'is_active'>[]).filter((p) => p.role !== 'super_admin')}
+      people={((people ?? []) as Pick<Profile, 'id' | 'full_name' | 'email' | 'role' | 'is_active'>[]).filter((p) => p.role !== 'super_admin' && !(p as { deleted_at?: string | null }).deleted_at)}
     />
   );
 }

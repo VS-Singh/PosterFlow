@@ -5,6 +5,8 @@ import { createServerClient } from '@supabase/ssr';
 // /api/public-media: short-lived signed media links Meta downloads when publishing.
 // /api/cron: Vercel Cron (no user session); the route checks CRON_SECRET itself.
 const PUBLIC_PATHS = ['/login', '/auth/confirm', '/api/drive/callback', '/api/public-media', '/api/cron'];
+// Reachable while an account still has a temporary password.
+const PASSWORD_CHANGE_PATHS = ['/account/password', '/api/account/password'];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -52,6 +54,18 @@ export async function middleware(request: NextRequest) {
     home.pathname = '/';
     home.search = '';
     return NextResponse.redirect(home);
+  }
+
+  // Temporary password: until it's replaced, the only thing this account can do is change it.
+  // app_metadata is server-controlled (users can't edit it) and getUser() reads it fresh.
+  if (user?.app_metadata?.must_change_password === true && !isPublic && !PASSWORD_CHANGE_PATHS.some((p) => path === p || path.startsWith(p + '/'))) {
+    if (path.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Change your temporary password before continuing.' }, { status: 403 });
+    }
+    const to = request.nextUrl.clone();
+    to.pathname = '/account/password';
+    to.search = '?first=1';
+    return NextResponse.redirect(to);
   }
 
   return response;

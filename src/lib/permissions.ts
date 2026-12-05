@@ -27,7 +27,7 @@ export const PERMISSION_META: Record<Permission, { label: string; group: string;
   reject_content: { label: 'Reject content', group: 'Review', help: 'Reject or request changes.' },
   publish_facebook: { label: 'Publish to Facebook', group: 'Publishing', help: 'Publish approved content to the connected Facebook Page.' },
   publish_instagram: { label: 'Publish to Instagram', group: 'Publishing', help: 'Publish approved content to the connected Instagram account.' },
-  manage_team: { label: 'Manage team', group: 'Administration', help: 'Invite, edit, deactivate and remove team members.' },
+  manage_team: { label: 'Manage team', group: 'Administration', help: 'See the team list and member profiles. Creating, editing, resetting passwords, deactivating and deleting accounts is reserved for Super Admins.' },
   manage_integrations: { label: 'Manage integrations', group: 'Administration', help: 'Connect or disconnect Google Drive, Facebook and Instagram.' },
   view_reports: { label: 'View reports', group: 'Administration', help: 'See reports and activity history.' },
   manage_settings: { label: 'Manage portal settings', group: 'Administration', help: 'See the admin overview and the audit log.' },

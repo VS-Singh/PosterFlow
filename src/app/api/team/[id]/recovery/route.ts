@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { handleApi, ApiError } from '@/lib/auth';
-import { requirePermission, logAudit } from '@/lib/access';
+import { logAudit } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
-import { appUrl, assertCanManage } from '@/lib/team';
+import { appUrl, requireSuperAdmin } from '@/lib/team';
+import { isLoginIdEmail } from '@/lib/login-id';
 import type { Profile } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -15,14 +16,14 @@ type Ctx = { params: Promise<{ id: string }> };
  */
 export const POST = handleApi(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const { profile: actor } = await requirePermission('manage_team');
+  const actor = await requireSuperAdmin('send password emails');
   const body = await req.json().catch(() => ({}));
   const kind = body.kind === 'invite' ? 'invite' : 'recovery';
 
   const admin = createAdminClient();
   const { data: member } = await admin.from('profiles').select('*').eq('id', id).maybeSingle();
   if (!member) throw new ApiError(404, 'Team member not found.');
-  if (id !== actor.id) assertCanManage(actor, member as Profile);
+  if (isLoginIdEmail((member as Profile).email)) throw new ApiError(400, 'This account signs in with a login ID and has no email. Set a temporary password instead.');
   if (!(member as Profile).is_active) throw new ApiError(409, 'Reactivate this account before sending a link.');
 
   const redirectTo = `${appUrl()}/auth/confirm`;

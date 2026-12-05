@@ -15,6 +15,7 @@ import {
   BarChart3,
   HardDrive,
   LogOut,
+  KeyRound,
   Menu,
   X,
 } from 'lucide-react';
@@ -124,6 +125,14 @@ export function Sidebar({ name, role, color, perms }: { name: string; role: Role
           <p className="truncate text-sm font-medium text-white">{name}</p>
           <p className="truncate text-xs text-navy-300">{ROLE_LABELS[role]}</p>
         </div>
+        <Link
+          href="/account/password"
+          className="rounded-lg p-2 text-navy-200 transition hover:bg-white/10 hover:text-white"
+          title="Change password"
+          aria-label="Change password"
+        >
+          <KeyRound className="h-4 w-4" />
+        </Link>
         <button
           onClick={signOut}
           disabled={signingOut}
