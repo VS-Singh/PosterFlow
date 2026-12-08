@@ -34,6 +34,7 @@ const LABELS: Record<string, string> = {
   'content.select_final_four': 'Selected for Final Four',
   'content.unselect_final_four': 'Removed from Final Four',
   'content.deleted': 'Deleted content',
+  'content.caption_edited': 'Edited a caption / hashtags',
   'social.published': 'Published to social media',
   'social.publish_failed': 'Social publishing failed',
   'integration.meta_connected': 'Connected Facebook/Instagram',

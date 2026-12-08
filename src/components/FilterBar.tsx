@@ -25,6 +25,7 @@ export function FilterBar({
     const next = new URLSearchParams(sp.toString());
     if (value) next.set(key, value);
     else next.delete(key);
+    next.delete('page'); // new filters start from the first page
     startTransition(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
   }
 

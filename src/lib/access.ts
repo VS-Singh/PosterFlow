@@ -19,10 +19,23 @@ const loadRolePermissions = cache(async (): Promise<Map<Role, Set<Permission>> |
   if (missing(error)) return null;
   if (error) throw new Error(`Could not load permissions: ${error.message}`);
   const map = new Map<Role, Set<Permission>>();
+  const known = new Set<string>();
   for (const row of data ?? []) {
+    known.add(row.permission);
     const set = map.get(row.role as Role) ?? new Set<Permission>();
     set.add(row.permission as Permission);
     map.set(row.role as Role, set);
+  }
+  // A permission added in code whose migration hasn't run yet has no rows at all:
+  // use the built-in defaults for it until the database knows about it.
+  for (const p of PERMISSIONS) {
+    if (known.has(p)) continue;
+    for (const [role, defaults] of Object.entries(DEFAULT_ROLE_PERMISSIONS) as [Role, Permission[]][]) {
+      if (!defaults.includes(p)) continue;
+      const set = map.get(role) ?? new Set<Permission>();
+      set.add(p);
+      map.set(role, set);
+    }
   }
   return map;
 });

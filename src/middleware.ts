@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { VERIFIED_USER_HEADER, signVerifiedUser } from '@/lib/verified-user';
 
 // /auth/confirm: invitation & password-reset links (session comes from the link).
 // /api/public-media: short-lived signed media links Meta downloads when publishing.
@@ -9,15 +10,16 @@ const PUBLIC_PATHS = ['/login', '/auth/confirm', '/api/drive/callback', '/api/pu
 const PASSWORD_CHANGE_PATHS = ['/account/password', '/api/account/password'];
 
 export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({ request });
-
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) {
     // Let the page render a helpful configuration error.
-    return response;
+    const bare = new Headers(request.headers);
+    bare.delete(VERIFIED_USER_HEADER);
+    return NextResponse.next({ request: { headers: bare } });
   }
 
+  const refreshed: { name: string; value: string; options: CookieOptions }[] = [];
   const supabase = createServerClient(url, key, {
     cookies: {
       getAll() {
@@ -25,8 +27,7 @@ export async function middleware(request: NextRequest) {
       },
       setAll(cookiesToSet) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        refreshed.push(...cookiesToSet);
       },
     },
   });
@@ -68,6 +69,15 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(to);
   }
 
+  // Pass the verified user on (signed, 60 s) so the page/API doesn't re-check with Supabase Auth.
+  const forward = new Headers(request.headers);
+  forward.delete(VERIFIED_USER_HEADER); // never trust a copy sent by the client
+  if (user) {
+    const signed = await signVerifiedUser(user.id);
+    if (signed) forward.set(VERIFIED_USER_HEADER, signed);
+  }
+  const response = NextResponse.next({ request: { headers: forward } });
+  refreshed.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
   return response;
 }
 

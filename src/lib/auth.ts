@@ -2,17 +2,26 @@ import 'server-only';
 import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
 import { cache } from 'react';
+import { headers } from 'next/headers';
+import { VERIFIED_USER_HEADER, readVerifiedUser } from './verified-user';
 import { createClient, createAdminClient } from './supabase/server';
 import type { Profile, Role } from './types';
 
 /** The signed-in, active user's profile, or null. Cached per request. */
 export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-  const { data } = await createAdminClient().from('profiles').select('*').eq('id', user.id).maybeSingle();
+  // Middleware already verified the session with Supabase Auth on this request and passed
+  // the user id on in a signed header; only ask Auth again if that header is absent/invalid.
+  let userId = await readVerifiedUser((await headers()).get(VERIFIED_USER_HEADER));
+  if (!userId) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id ?? null;
+  }
+  if (!userId) return null;
+  // The profile is read fresh every request, so deactivation and deletion take effect at once.
+  const { data } = await createAdminClient().from('profiles').select('*').eq('id', userId).maybeSingle();
   if (!data || !data.is_active) return null;
   return data as Profile;
 });

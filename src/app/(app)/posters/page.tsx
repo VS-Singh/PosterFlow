@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { Images, UploadCloud } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import { getAccess } from '@/lib/access';
-import { getCurrentVerdicts, getPosters, getTeam, parseFilters } from '@/lib/data';
+import { GALLERY_PAGE_SIZE, getCurrentVerdicts, getPostersPage, getTeam, parseFilters } from '@/lib/data';
+import { Pager } from '@/components/Pager';
 import { FilterBar } from '@/components/FilterBar';
 import { PosterCard, PosterGrid } from '@/components/PosterCard';
 import { EmptyState, PageHeader } from '@/components/ui';
@@ -13,15 +14,19 @@ export const metadata = { title: 'Poster Gallery' };
 export default async function GalleryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const access = await getAccess();
   if (!access) redirect('/login');
-  const filters = parseFilters(await searchParams);
-  const [posters, team] = await Promise.all([getPosters(filters), getTeam()]);
+  const sp = await searchParams;
+  const filters = parseFilters(sp);
+  const page = Math.max(1, Number(typeof sp.page === 'string' ? sp.page : 1) || 1);
+  const [{ posters, total }, team] = await Promise.all([getPostersPage(filters, page), getTeam()]);
+  const pages = Math.max(1, Math.ceil(total / GALLERY_PAGE_SIZE));
+  if (page > pages) redirect(`/posters?${new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== 'page' && typeof v === 'string') as [string, string][]).toString()}`);
   const verdicts = await getCurrentVerdicts(posters);
 
   return (
     <>
       <PageHeader
         title="Poster Gallery"
-        description={`${posters.length} poster${posters.length === 1 ? '' : 's'}${filters.status === 'pending' ? ' waiting for review' : ''}`}
+        description={`${total} poster${total === 1 ? '' : 's'}${filters.status === 'pending' ? ' waiting for review' : ''}`}
         actions={
           access.perms.has('upload_posters') && (
             <Link href="/upload" className="btn-primary">
@@ -44,6 +49,7 @@ export default async function GalleryPage({ searchParams }: { searchParams: Prom
           ))}
         </PosterGrid>
       )}
+      <Pager basePath="/posters" params={sp} page={page} pages={pages} total={total} noun="posters" />
     </>
   );
 }

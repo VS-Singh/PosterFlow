@@ -62,6 +62,16 @@ export function SocialPublishPanel(props: SocialPanelProps) {
   const [history, setHistory] = useState<SocialHistoryRow[]>(props.history);
   const [confirmRepeat, setConfirmRepeat] = useState<string | null>(null);
 
+  // Always start from the latest SAVED caption and hashtags (they can be edited on this page).
+  // While the publish dialog is open, the per-platform edits in it are kept as typed.
+  useEffect(() => {
+    if (open) return;
+    setText({
+      facebook: { caption: props.defaultCaption, tags: props.defaultHashtags },
+      instagram: { caption: props.defaultCaption, tags: props.defaultHashtags },
+    });
+  }, [open, props.defaultCaption, props.defaultHashtags]);
+
   const fbReady = c.status === 'connected' && !!c.pageName;
   const igReady = c.status === 'connected' && !!c.igUsername;
   const blocked: Record<Platform, string | null> = {

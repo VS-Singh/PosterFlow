@@ -79,7 +79,7 @@ export async function logVideoActivity(entry: {
       details: entry.details ?? {},
     });
   if (error) console.error('[activity] failed to log video activity', error.message);
-  queueMirror('video', entry.videoId);
+  if (!/\.(downloaded|viewed)$/.test(entry.action)) queueMirror('video', entry.videoId);
 }
 
 export interface VideoFilters {
@@ -146,4 +146,34 @@ export async function getVideoCampaigns(): Promise<string[]> {
   const db = await createClient();
   const { data } = await db.from('videos').select('campaign').neq('campaign', '').order('created_at', { ascending: false }).limit(300);
   return [...new Set((data ?? []).map((c) => c.campaign as string))].slice(0, 50);
+}
+
+/** One page of the Videos gallery with the total count (same filters as getVideos, which is unchanged). */
+export async function getVideosPage(f: VideoFilters, page: number, size = 24): Promise<{ ready: boolean; videos: VideoOverview[]; total: number }> {
+  const db = await createClient();
+  let q = db.from('video_overview').select('*', { count: 'exact' }).order('created_at', { ascending: false });
+  if (f.from) q = q.gte('created_at', new Date(f.from + 'T00:00:00').toISOString());
+  if (f.to) q = q.lt('created_at', new Date(new Date(f.to + 'T00:00:00').getTime() + 86400000).toISOString());
+  if (f.designer) q = q.eq('designer_id', f.designer);
+  if (f.platform) q = q.eq('platform', f.platform);
+  if (f.campaign) q = q.eq('campaign', f.campaign);
+  if (f.status === 'pending') q = q.in('status', ['new', 'under_review']);
+  else if (f.status) q = q.eq('status', f.status);
+  if (f.q) {
+    const s = f.q.replace(/[%,()]/g, '');
+    q = q.or(`title.ilike.%${s}%,campaign.ilike.%${s}%,code.ilike.%${s}%`);
+  }
+  if (f.reviewer) {
+    const { data: r, error } = await db.from('video_reviews').select('video_id').eq('reviewer_id', f.reviewer);
+    if (isMissingRelation(error)) return { ready: false, videos: [], total: 0 };
+    const ids = [...new Set((r ?? []).map((x) => x.video_id))];
+    if (!ids.length) return { ready: true, videos: [], total: 0 };
+    q = q.in('id', ids);
+  }
+  const from = (Math.max(1, page) - 1) * size;
+  const { data, error, count } = await q.range(from, from + size - 1);
+  if (error?.code === 'PGRST103') return { ready: true, videos: [], total: count ?? 0 }; // page past the end → page redirects
+  if (isMissingRelation(error)) return { ready: false, videos: [], total: 0 };
+  if (error) throw new Error(`Could not load videos: ${error.message}`);
+  return { ready: true, videos: (data ?? []) as VideoOverview[], total: count ?? 0 };
 }

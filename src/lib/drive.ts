@@ -86,9 +86,24 @@ export async function getDrive(opts: { requireFolder?: boolean } = { requireFold
   if (opts.requireFolder && !settings.folder_id) {
     throw new DriveNotReadyError('No destination folder is configured. An admin must set it in Settings → Google Drive.');
   }
-  const auth = createOAuthClient();
-  auth.setCredentials({ refresh_token: decryptSecret(settings.refresh_token_encrypted) });
+  const auth = authorizedClient(settings.refresh_token_encrypted);
   return { drive: google.drive({ version: 'v3', auth }), settings };
+}
+
+/**
+ * One OAuth client per stored connection, reused across requests on this server
+ * instance. googleapis keeps the access token on the client and only refreshes it
+ * when it is about to expire, instead of on every Drive call. Reconnecting Drive
+ * stores a new encrypted refresh token, which automatically creates a new client.
+ */
+let cachedAuth: { key: string; client: ReturnType<typeof createOAuthClient> } | null = null;
+function authorizedClient(refreshTokenEncrypted: string) {
+  if (cachedAuth?.key !== refreshTokenEncrypted) {
+    const client = createOAuthClient();
+    client.setCredentials({ refresh_token: decryptSecret(refreshTokenEncrypted) });
+    cachedAuth = { key: refreshTokenEncrypted, client };
+  }
+  return cachedAuth.client;
 }
 
 /** Confirms the folder exists, is a folder, is not trashed and is writable by the connected account. */
@@ -204,9 +219,7 @@ export async function getDriveAccessToken(): Promise<string> {
   if (!settings.refresh_token_encrypted) {
     throw new DriveNotReadyError('Google Drive is not connected. An admin must connect it in Settings → Google Drive.');
   }
-  const auth = createOAuthClient();
-  auth.setCredentials({ refresh_token: decryptSecret(settings.refresh_token_encrypted) });
-  const { token } = await auth.getAccessToken();
+  const { token } = await authorizedClient(settings.refresh_token_encrypted).getAccessToken();
   if (!token) throw new DriveNotReadyError('Could not obtain a Google access token. Reconnect Google Drive in Settings.');
   return token;
 }

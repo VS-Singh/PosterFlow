@@ -19,6 +19,7 @@ import {
 } from '@/lib/types';
 import { VersionViewer } from './VersionViewer';
 import { SlideViewer, type SlideInfo } from './SlideViewer';
+import { CaptionEditor } from '@/components/CaptionEditor';
 import { ReviewPanel } from './ReviewPanel';
 import { ManagerPanel } from './ManagerPanel';
 import { DeleteContentButton } from '@/components/DeleteContentButton';
@@ -156,24 +157,33 @@ export function PosterDetailView(props: PosterDetailProps) {
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="min-w-0 space-y-6 lg:col-span-3">
           {slides.length > 0 && current ? (
-            <SlideViewer posterId={poster.id} versionId={current.id} slides={slides} title={poster.title} />
+            <SlideViewer
+              posterId={poster.id}
+              versionId={current.id}
+              versionNumber={current.version_number}
+              slides={slides}
+              title={poster.title}
+              campaign={poster.campaign}
+              code={poster.code}
+            />
           ) : (
             <VersionViewer posterId={poster.id} versions={vers} title={poster.title} />
           )}
 
-          <div className="card space-y-3 p-4 text-sm">
-            <h3 className="font-semibold text-navy-950">Details</h3>
-            {poster.description && <p className="text-slate-700">{poster.description}</p>}
-            <dl className="grid gap-3 sm:grid-cols-2">
+          <div className="card space-y-4 p-4 text-sm">
+            {poster.description && (
               <div>
-                <dt className="label">Caption</dt>
-                <dd className="whitespace-pre-wrap text-slate-700">{poster.caption || <span className="text-slate-400">—</span>}</dd>
+                <h3 className="mb-1 font-semibold text-navy-950">Details</h3>
+                <p className="text-slate-700">{poster.description}</p>
               </div>
-              <div>
-                <dt className="label">Hashtags</dt>
-                <dd className="break-words text-slate-700">{poster.hashtags || <span className="text-slate-400">—</span>}</dd>
-              </div>
-            </dl>
+            )}
+            <CaptionEditor
+              kind="poster"
+              id={poster.id}
+              caption={poster.caption}
+              hashtags={poster.hashtags}
+              canEdit={can('edit_captions') || (can('edit_content') && ownsOrAdmin && status !== 'published')}
+            />
           </div>
 
           <CommentThread posterId={poster.id} comments={comments} people={people} versionNumbers={versionNo} onPosted={onCommented} />

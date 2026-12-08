@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { getAccess } from '@/lib/access';
 import { isAdminRole } from '@/lib/types';
 import { getTeam, parseFilters } from '@/lib/data';
-import { getCurrentVideoVerdicts, getVideoCampaigns, getVideos } from '@/lib/videos';
+import { getCurrentVideoVerdicts, getVideoCampaigns, getVideosPage } from '@/lib/videos';
+import { Pager } from '@/components/Pager';
 import { FilterBar } from '@/components/FilterBar';
 import { VideoCard, VideoGrid, VideoRow } from '@/components/VideoCard';
 import { MigrationNotice } from '@/components/MigrationNotice';
@@ -24,12 +25,16 @@ export default async function VideoGalleryPage({ searchParams }: { searchParams:
   const view = sp.view === 'list' ? 'list' : 'grid';
   const canUpload = perms.has('upload_videos');
 
-  const [{ ready, videos }, team, campaigns] = await Promise.all([getVideos(filters), getTeam(), getVideoCampaigns().catch(() => [])]);
+  const page = Math.max(1, Number(typeof sp.page === 'string' ? sp.page : 1) || 1);
+  const PAGE = 24;
+  const [{ ready, videos, total }, team, campaigns] = await Promise.all([getVideosPage(filters, page, PAGE), getTeam(), getVideoCampaigns().catch(() => [])]);
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  if (ready && page > pages) redirect(`/videos?${new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== 'page' && typeof v === 'string') as [string, string][]).toString()}`);
   const verdicts = ready ? await getCurrentVideoVerdicts(videos) : new Map();
 
   const viewHref = (v: 'grid' | 'list') => {
     const p = new URLSearchParams();
-    for (const [k, val] of Object.entries(sp)) if (typeof val === 'string' && k !== 'view') p.set(k, val);
+    for (const [k, val] of Object.entries(sp)) if (typeof val === 'string' && k !== 'view' && k !== 'page') p.set(k, val);
     if (v === 'list') p.set('view', 'list');
     const s = p.toString();
     return `/videos${s ? `?${s}` : ''}`;
@@ -39,7 +44,7 @@ export default async function VideoGalleryPage({ searchParams }: { searchParams:
     <>
       <PageHeader
         title="Video Gallery"
-        description={ready ? `${videos.length} video${videos.length === 1 ? '' : 's'}` : 'Upload, review and approve social media videos.'}
+        description={ready ? `${total} video${total === 1 ? '' : 's'}` : 'Upload, review and approve social media videos.'}
         actions={
           <>
             <div className="inline-flex rounded-lg border border-gray-300 bg-white p-0.5" role="group" aria-label="View">
@@ -89,6 +94,7 @@ export default async function VideoGalleryPage({ searchParams }: { searchParams:
               ))}
             </VideoGrid>
           )}
+          <Pager basePath="/videos" params={sp} page={page} pages={pages} total={total} noun="videos" />
         </>
       )}
     </>

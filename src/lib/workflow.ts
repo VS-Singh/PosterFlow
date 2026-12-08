@@ -72,7 +72,8 @@ export async function logActivity(entry: {
       details: entry.details ?? {},
     });
   if (error) console.error('[activity] failed to log', error.message);
-  queueMirror('poster', entry.posterId);
+  // Downloads and views don't change the record, so they don't need a Drive record refresh.
+  if (!/\.(downloaded|viewed)$/.test(entry.action)) queueMirror('poster', entry.posterId);
 }
 
 /** Returns the open publishing batch, creating one if none exists. */

@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation';
 import { getAccess } from '@/lib/access';
 import { loadSocialPanel } from '@/lib/social';
 import { SocialPublishPanel } from '@/components/SocialPublishPanel';
+import { CaptionEditor } from '@/components/CaptionEditor';
+import { canEditCaption } from '@/lib/captions';
 import { DeleteContentButton } from '@/components/DeleteContentButton';
 import { createClient } from '@/lib/supabase/server';
 import { getTeam } from '@/lib/data';
@@ -126,19 +128,20 @@ export default async function VideoDetailPage({ params }: { params: Promise<{ id
         <div className="space-y-6 lg:col-span-3">
           <VideoPlayer videoId={video.id} versions={vers} title={video.title} />
 
-          <div className="card space-y-3 p-4 text-sm">
-            <h3 className="font-semibold">Details</h3>
-            {video.description && <p className="text-gray-700">{video.description}</p>}
-            <dl className="grid gap-3 sm:grid-cols-2">
+          <div className="card space-y-4 p-4 text-sm">
+            {video.description && (
               <div>
-                <dt className="label">Caption / social copy</dt>
-                <dd className="whitespace-pre-wrap text-gray-700">{video.caption || <span className="text-gray-400">—</span>}</dd>
+                <h3 className="mb-1 font-semibold text-navy-950">Details</h3>
+                <p className="text-gray-700">{video.description}</p>
               </div>
-              <div>
-                <dt className="label">Hashtags</dt>
-                <dd className="text-gray-700">{video.hashtags || <span className="text-gray-400">—</span>}</dd>
-              </div>
-            </dl>
+            )}
+            <CaptionEditor
+              kind="video"
+              id={video.id}
+              caption={video.caption ?? ''}
+              hashtags={video.hashtags ?? ''}
+              canEdit={canEditCaption(profile, perms, video)}
+            />
           </div>
 
           <CommentThread posterId={video.id} apiBase={`/api/videos/${video.id}`} comments={cmts} people={people} versionNumbers={versionNo} />

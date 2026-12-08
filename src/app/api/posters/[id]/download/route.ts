@@ -59,14 +59,18 @@ export const GET = handleApi(async (req: NextRequest, { params }: Ctx) => {
 
   const base = downloadFileName(poster.title, poster.code, version.version_number, fileName, mime);
   const filename = slideNo ? base.replace(/_v(\d+)\./, `_v$1_slide${String(slideNo).padStart(2, '0')}.`) : base;
-  await logActivity({
-    actorId: profile.id,
-    action: 'poster.downloaded',
-    entityType: 'poster_version',
-    entityId: version.id,
-    posterId: poster.id,
-    details: { version: version.version_number, slide: slideNo },
-  });
+  // "Download all slides" fetches every slide with bulk=1: record it once (on slide 1), not per slide.
+  const bulk = req.nextUrl.searchParams.get('bulk') === '1';
+  if (!bulk || slideNo === 1) {
+    await logActivity({
+      actorId: profile.id,
+      action: 'poster.downloaded',
+      entityType: 'poster_version',
+      entityId: version.id,
+      posterId: poster.id,
+      details: bulk ? { version: version.version_number, all_slides: true } : { version: version.version_number, slide: slideNo },
+    });
+  }
 
   const headers = new Headers({
     'Content-Type': mime,
