@@ -7,12 +7,15 @@ import { Alert, Spinner, cx } from '@/components/ui';
 import { readImageSize, uploadWithProgress } from '@/lib/api-client';
 import { uploadVideo } from '@/lib/video-upload-client';
 import { VIDEO_CHUNK_BYTES } from '@/lib/types';
-import { ALLOWED_MIME, MAX_FILE_BYTES, PLATFORMS, type Platform } from '@/lib/types';
+import { MAX_FILE_BYTES, PLATFORMS, type Platform } from '@/lib/types';
+import { detectFileImageMime, type ImageMime } from '@/lib/file-type';
 
 type ItemState = 'ready' | 'uploading' | 'done' | 'error';
 interface Item {
   key: string;
   file: File;
+  /** Real image type, read from the file's first bytes (not its name). */
+  mime: ImageMime;
   preview: string;
   title: string;
   description: string;
@@ -54,12 +57,13 @@ export function UploadZone({ remaining, limit, driveReady, campaigns }: { remain
   const slotsLeft = base - uploadedNow;
 
   const addFiles = useCallback(
-    (list: FileList | File[]) => {
+    async (list: FileList | File[]) => {
       const msgs: string[] = [];
       const accepted: Item[] = [];
       let room = slotsLeft - pendingCount;
       for (const file of Array.from(list)) {
-        if (!(ALLOWED_MIME as readonly string[]).includes(file.type)) {
+        const mime = await detectFileImageMime(file);
+        if (!mime) {
           msgs.push(`“${file.name}” skipped – only PNG, JPG, JPEG and WEBP are supported.`);
           continue;
         }
@@ -75,6 +79,7 @@ export function UploadZone({ remaining, limit, driveReady, campaigns }: { remain
         accepted.push({
           key: `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`,
           file,
+          mime,
           preview: URL.createObjectURL(file),
           title: titleFromFile(file.name),
           description: '',
@@ -126,6 +131,7 @@ export function UploadZone({ remaining, limit, driveReady, campaigns }: { remain
         const res = await uploadVideo({
           file: item.file,
           initUrl: '/api/posters/uploads',
+          mimeType: item.mime,
           fields: { title: item.title, description: item.description, campaign: item.campaign, platform: item.platform, caption: item.caption, hashtags: item.hashtags },
           completeExtra: { width: size?.width, height: size?.height },
           onProgress: (f) => update(item.key, { progress: Math.max(2, Math.round(f * 100)) }),

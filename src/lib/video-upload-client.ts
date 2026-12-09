@@ -93,6 +93,8 @@ export async function uploadVideo(opts: {
   initUrl?: string;
   /** Extra values sent on completion (e.g. image width/height for posters). */
   completeExtra?: Record<string, unknown>;
+  /** Real file type when already known (images: read from the file's first bytes). Defaults to the browser's guess. */
+  mimeType?: string;
 }): Promise<{ videoId?: string; posterId?: string; code: string; version: number }> {
   const { file, fields, onProgress, signal } = opts;
   if (signal.aborted) throw new UploadCancelled();
@@ -100,7 +102,7 @@ export async function uploadVideo(opts: {
   const init = await fetch(opts.initUrl ?? '/api/videos/uploads', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...fields, fileName: file.name, size: file.size, mimeType: file.type }),
+    body: JSON.stringify({ ...fields, fileName: file.name, size: file.size, mimeType: opts.mimeType ?? file.type }),
     signal,
   }).catch((e) => {
     if (signal.aborted) throw new UploadCancelled();

@@ -331,7 +331,8 @@ export function downloadFileName(title: string, code: string, version: number, o
     'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp',
     'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm',
   };
-  const ext = fromName ?? fromMime[mime] ?? 'bin';
+  // A known type wins over the original name (e.g. a JPEG photo saved as "IMG_4040.PNG" downloads as .jpg).
+  const ext = fromMime[mime] ?? fromName ?? 'bin';
   const slug = title.normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'asset';
   return `${slug}_${code}_v${version}.${ext}`;
 }

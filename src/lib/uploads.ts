@@ -1,6 +1,7 @@
 import 'server-only';
 import { ApiError } from './auth';
 import { ALLOWED_MIME, MAX_FILE_BYTES } from './types';
+import { detectImageMime } from './file-type';
 
 /** Validates type by magic bytes (not just the browser-supplied MIME) and size. */
 export async function readImageFile(file: unknown): Promise<{ buffer: Buffer; mime: string; name: string }> {
@@ -10,18 +11,11 @@ export async function readImageFile(file: unknown): Promise<{ buffer: Buffer; mi
     throw new ApiError(413, `"${file.name}" is ${(file.size / 1048576).toFixed(1)} MB. The maximum is ${MAX_FILE_BYTES / 1048576} MB.`);
   }
   const buffer = Buffer.from(await file.arrayBuffer());
-  const mime = sniffMime(buffer);
+  const mime = detectImageMime(buffer);
   if (!mime || !(ALLOWED_MIME as readonly string[]).includes(mime)) {
     throw new ApiError(415, `"${file.name}" is not a PNG, JPG/JPEG or WEBP image.`);
   }
   return { buffer, mime, name: sanitizeName(file.name) };
-}
-
-function sniffMime(b: Buffer): string | null {
-  if (b.length >= 8 && b.readUInt32BE(0) === 0x89504e47) return 'image/png';
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length >= 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
-  return null;
 }
 
 function sanitizeName(name: string) {

@@ -4,6 +4,7 @@ import { requirePermission } from '@/lib/access';
 import { createAdminClient } from '@/lib/supabase/server';
 import { putResumableChunk, cancelResumableUpload, getDrive, classifyDriveError } from '@/lib/drive';
 import { looksLikeVideo } from '@/lib/video-storage';
+import { detectImageMime, isImageMime } from '@/lib/file-type';
 import { VIDEO_CHUNK_BYTES } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -52,12 +53,29 @@ export const PUT = handleApi(async (req: Request, { params }: Ctx) => {
   }
   if (!isLast && chunk.byteLength % (256 * 1024) !== 0) throw new ApiError(400, 'Upload chunks must be multiples of 256 KB.');
 
-  // Server-side content check on the first chunk: must really be MP4/MOV/WebM.
-  if (offset === 0 && !looksLikeVideo(chunk, s.mime_type)) {
-    await cancelResumableUpload(s.session_uri);
-    if (s.created_folder) await discardFolder(s.drive_folder_id);
-    await db.from('video_upload_sessions').delete().eq('id', s.id);
-    throw new ApiError(415, `“${s.file_name}” does not contain valid ${s.mime_type === 'video/webm' ? 'WebM' : 'MP4/MOV'} video data.`);
+  // Server-side content check on the first chunk. Images and videos are checked separately:
+  //  * image sessions (poster / carousel slide): must really be PNG, JPEG or WEBP. The real
+  //    type comes from the bytes, not the name (phones save JPEGs as ".PNG"), and is recorded.
+  //  * video sessions: must really be MP4/MOV/WebM (unchanged).
+  if (offset === 0) {
+    const isImageSession = isImageMime(s.mime_type);
+    const actualImage = isImageSession ? detectImageMime(chunk) : null;
+    const ok = isImageSession ? actualImage !== null : looksLikeVideo(chunk, s.mime_type);
+    if (!ok) {
+      await cancelResumableUpload(s.session_uri);
+      if (s.created_folder) await discardFolder(s.drive_folder_id);
+      await db.from('video_upload_sessions').delete().eq('id', s.id);
+      throw new ApiError(
+        415,
+        isImageSession
+          ? `“${s.file_name}” is not a valid PNG, JPG/JPEG or WEBP image.`
+          : `“${s.file_name}” does not contain valid ${s.mime_type === 'video/webm' ? 'WebM' : 'MP4/MOV'} video data.`,
+      );
+    }
+    if (actualImage && actualImage !== s.mime_type) {
+      await db.from('video_upload_sessions').update({ mime_type: actualImage }).eq('id', s.id);
+      s.mime_type = actualImage;
+    }
   }
 
   try {

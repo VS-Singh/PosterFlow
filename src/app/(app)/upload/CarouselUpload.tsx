@@ -6,7 +6,8 @@ import { Alert, Spinner, cx } from '@/components/ui';
 import { toast } from '@/components/Toaster';
 import { readImageSize } from '@/lib/api-client';
 import { UploadCancelled, uploadToSession } from '@/lib/video-upload-client';
-import { ALLOWED_MIME, MAX_FILE_BYTES, PLATFORMS, type Platform } from '@/lib/types';
+import { MAX_FILE_BYTES, PLATFORMS, type Platform } from '@/lib/types';
+import { detectFileImageMime, type ImageMime } from '@/lib/file-type';
 
 const MAX = 10;
 const MIN = 2;
@@ -15,6 +16,8 @@ interface Slide {
   key: string;
   file: File;
   preview: string;
+  /** Real image type, read from the file's first bytes (not its name). */
+  mime: ImageMime;
 }
 
 /**
@@ -42,13 +45,15 @@ export function CarouselUpload({ remaining, campaigns }: { remaining: number; ca
 
   const room = Math.min(MAX, remaining) - slides.length;
 
-  function addFiles(list: FileList | File[]) {
+  async function addFiles(list: FileList | File[]) {
     setError(null);
     const next: Slide[] = [];
     const problems: string[] = [];
     for (const f of Array.from(list)) {
-      if (!(ALLOWED_MIME as readonly string[]).includes(f.type)) {
-        problems.push(`“${f.name}” is not a PNG, JPG or WEBP image.`);
+      // Each slide is checked on its own, by its contents: a JPEG saved as “.PNG” is still a valid JPEG slide.
+      const mime = await detectFileImageMime(f);
+      if (!mime) {
+        problems.push(`“${f.name}” is not a PNG, JPG/JPEG or WEBP image.`);
         continue;
       }
       if (f.size > MAX_FILE_BYTES) {
@@ -59,7 +64,7 @@ export function CarouselUpload({ remaining, campaigns }: { remaining: number; ca
         problems.push(`Only ${MAX} slides fit in one post, and you have ${remaining} uploads left today.`);
         break;
       }
-      next.push({ key: `${f.name}-${f.size}-${Math.random().toString(36).slice(2)}`, file: f, preview: URL.createObjectURL(f) });
+      next.push({ key: `${f.name}-${f.size}-${Math.random().toString(36).slice(2)}`, file: f, preview: URL.createObjectURL(f), mime });
     }
     if (problems.length) setError(problems.join(' '));
     if (next.length) setSlides((prev) => [...prev, ...next]);
@@ -103,7 +108,7 @@ export function CarouselUpload({ remaining, campaigns }: { remaining: number; ca
           campaign: campaign.trim(),
           caption: caption.trim(),
           hashtags: hashtags.trim(),
-          slides: slides.map((s) => ({ fileName: s.file.name, size: s.file.size })),
+          slides: slides.map((s) => ({ fileName: s.file.name, size: s.file.size, mimeType: s.mime })),
         }),
         signal: ctrl.signal,
       });
@@ -145,9 +150,10 @@ export function CarouselUpload({ remaining, campaigns }: { remaining: number; ca
       setHashtags('');
       router.refresh();
     } catch (err) {
+      // Nothing was saved as a post: remove the unfinished slide sessions and their temporary
+      // Drive folder (also after an error, so a failed attempt leaves nothing behind).
+      await Promise.all(uploadIds.map((id) => fetch(`/api/videos/uploads/${id}`, { method: 'DELETE' }).catch(() => undefined)));
       if (err instanceof UploadCancelled || ctrl.signal.aborted) {
-        // Remove the unfinished sessions and their temporary Drive folder.
-        await Promise.all(uploadIds.map((id) => fetch(`/api/videos/uploads/${id}`, { method: 'DELETE' }).catch(() => undefined)));
         toast('Carousel upload cancelled. Nothing was saved.', 'info');
       } else {
         setError((err as Error).message);

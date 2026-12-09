@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { UploadCloud } from 'lucide-react';
 import { Alert, Spinner } from '@/components/ui';
 import { readImageSize, uploadWithProgress } from '@/lib/api-client';
-import { ALLOWED_MIME, MAX_FILE_BYTES, VIDEO_CHUNK_BYTES } from '@/lib/types';
+import { MAX_FILE_BYTES, VIDEO_CHUNK_BYTES } from '@/lib/types';
+import { detectFileImageMime, type ImageMime } from '@/lib/file-type';
 import { uploadVideo } from '@/lib/video-upload-client';
 
 export function RevisionUpload({ posterId, nextVersion }: { posterId: string; nextVersion: number }) {
@@ -17,12 +18,15 @@ export function RevisionUpload({ posterId, nextVersion }: { posterId: string; ne
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [mime, setMime] = useState<ImageMime | null>(null);
 
-  function choose(f: File | undefined) {
+  async function choose(f: File | undefined) {
     setError(null);
     setSuccess(false);
     if (!f) return;
-    if (!(ALLOWED_MIME as readonly string[]).includes(f.type)) return setError('Please choose a PNG, JPG, JPEG or WEBP image.');
+    const mime = await detectFileImageMime(f);
+    if (!mime) return setError(`“${f.name}” is not a PNG, JPG/JPEG or WEBP image.`);
+    setMime(mime);
     if (f.size > MAX_FILE_BYTES) return setError(`The file is larger than ${MAX_FILE_BYTES / 1048576} MB.`);
     if (preview) URL.revokeObjectURL(preview);
     setFile(f);
@@ -47,6 +51,7 @@ export function RevisionUpload({ posterId, nextVersion }: { posterId: string; ne
         await uploadVideo({
           file,
           initUrl: '/api/posters/uploads',
+          mimeType: mime ?? undefined,
           fields: { posterId, notes },
           completeExtra: { width: size?.width, height: size?.height },
           onProgress: (f) => setProgress(Math.round(f * 100)),

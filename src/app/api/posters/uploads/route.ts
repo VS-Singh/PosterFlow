@@ -6,6 +6,7 @@ import { getDrive, createFolder, startResumableUpload, cancelResumableUpload, cl
 import { isMissingRelation } from '@/lib/videos';
 import { startOfTodayUtc } from '@/lib/time';
 import { ALLOWED_MIME, MAX_FILE_BYTES, PLATFORMS } from '@/lib/types';
+import { isImageMime } from '@/lib/file-type';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -30,7 +31,8 @@ export const POST = handleApi(async (req: Request) => {
   const fileName = str(body.fileName, 200).replace(/[^\w.\- ]+/g, '_') || 'poster';
   const size = Number(body.size);
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
-  const mime = EXT_MIME[ext];
+  // Real type read from the file's first bytes in the browser (name only as fallback); verified on the first chunk.
+  const mime = isImageMime(body.mimeType) ? body.mimeType : EXT_MIME[ext];
   if (!mime || !(ALLOWED_MIME as readonly string[]).includes(mime)) {
     throw new ApiError(415, `“${fileName}” is not a PNG, JPG/JPEG or WEBP image.`);
   }

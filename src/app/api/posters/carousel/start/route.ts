@@ -7,6 +7,7 @@ import { getDrive, createFolder, startResumableUpload, cancelResumableUpload, de
 import { isMissingRelation } from '@/lib/videos';
 import { startOfTodayUtc } from '@/lib/time';
 import { MAX_FILE_BYTES, PLATFORMS } from '@/lib/types';
+import { isImageMime } from '@/lib/file-type';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -41,10 +42,12 @@ export const POST = handleApi(async (req: Request) => {
   const raw = Array.isArray(body.slides) ? body.slides : [];
   if (raw.length < MIN_SLIDES) throw new ApiError(400, `A carousel needs at least ${MIN_SLIDES} images. For one image, use single upload.`);
   if (raw.length > MAX_SLIDES) throw new ApiError(400, `A carousel can have at most ${MAX_SLIDES} images.`);
-  const slides = raw.map((s: { fileName?: unknown; size?: unknown }, i: number) => {
+  const slides = raw.map((s: { fileName?: unknown; size?: unknown; mimeType?: unknown }, i: number) => {
     const fileName = str(s?.fileName, 200).replace(/[^\w.\- ]+/g, '_') || `slide${i + 1}`;
     const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
-    const mime = EXT_MIME[ext];
+    // The browser reads each file's first bytes and sends the real type; the name is only a fallback.
+    // Either way the first chunk is checked on the server before anything is kept.
+    const mime = isImageMime(s?.mimeType) ? s.mimeType : EXT_MIME[ext];
     if (!mime) throw new ApiError(415, `“${fileName}” is not a PNG, JPG/JPEG or WEBP image.`);
     const size = Number(s?.size);
     if (!Number.isFinite(size) || size <= 0) throw new ApiError(400, `“${fileName}” is empty.`);
