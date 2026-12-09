@@ -4,6 +4,8 @@ import { ExternalLink, Maximize2, X } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { DownloadButton } from '@/components/DownloadButton';
 import { formatDate } from '@/lib/time';
+import { ProgressiveImage } from '@/components/ProgressiveImage';
+import { posterCardUrl, posterOriginalUrl, posterPreviewUrl } from '@/lib/poster-images';
 import type { PosterVersion } from '@/lib/types';
 
 export function VersionViewer({ posterId, versions, title }: { posterId: string; versions: PosterVersion[]; title: string }) {
@@ -12,13 +14,16 @@ export function VersionViewer({ posterId, versions, title }: { posterId: string;
   const [zoom, setZoom] = useState(false);
   const v = sorted.find((x) => x.id === selected) ?? sorted[0];
   if (!v) return <div className="card aspect-[4/5] bg-gray-100" />;
-  const src = `/api/posters/${posterId}/image?v=${v.id}`;
+  // Card thumbnail at once (cached by the gallery) → ~1600 px preview; the original only in the full-size view.
+  const card = posterCardUrl(posterId, { versionId: v.id });
+  const preview = posterPreviewUrl(posterId, { versionId: v.id });
+  const original = posterOriginalUrl(posterId, { versionId: v.id });
+  const ratio = v.width && v.height ? v.width / v.height : 4 / 5;
 
   return (
     <div className="space-y-3">
       <div className="card relative overflow-hidden bg-gray-100">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={`${title} – version ${v.version_number}`} className="mx-auto max-h-[75vh] w-full object-contain" />
+        <ProgressiveImage low={card} high={preview} fallback={original} alt={`${title} – version ${v.version_number}`} className="max-h-[75vh] w-full" style={{ aspectRatio: ratio }} />
         <div className="absolute right-3 top-3 flex gap-2">
           <button className="btn-secondary bg-white/90 p-2" onClick={() => setZoom(true)} aria-label="View full size">
             <Maximize2 className="h-4 w-4" />
@@ -65,7 +70,7 @@ export function VersionViewer({ posterId, versions, title }: { posterId: string;
                 )}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/posters/${posterId}/image?v=${x.id}`} alt={`Version ${x.version_number}`} className="aspect-[4/5] w-full object-cover" loading="lazy" />
+                <img src={posterCardUrl(posterId, { versionId: x.id })} alt={`Version ${x.version_number}`} className="aspect-[4/5] w-full object-cover" loading="lazy" />
                 <span className="absolute bottom-1 left-1 rounded bg-gray-900/80 px-1 text-[10px] font-medium text-white">v{x.version_number}</span>
               </button>
             ))}
@@ -78,8 +83,8 @@ export function VersionViewer({ posterId, versions, title }: { posterId: string;
           <button className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20" aria-label="Close">
             <X className="h-5 w-5" />
           </button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={title} className="max-h-full max-w-full object-contain" />
+          {/* Full size: the preview at once, the original (full resolution) loads in the background. */}
+          <ProgressiveImage low={preview} high={original} alt={title} className="h-full w-full" />
         </div>
       )}
     </div>

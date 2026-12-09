@@ -1,12 +1,13 @@
 import 'server-only';
 
 /**
- * Small in-memory cache of Drive-generated thumbnails (a few tens of KB each),
+ * Small in-memory cache of Drive-generated previews (card thumbnails and the larger
+ * previews shown when a poster is opened, a few tens to a few hundred KB each),
  * shared by all signed-in users on this server instance. Routes check the user's
  * access BEFORE reading from it, so it never makes a private file public.
  * Keys include the Drive file id, which changes whenever a new version is uploaded.
  */
-const MAX_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = 64 * 1024 * 1024;
 const TTL_MS = 6 * 60 * 60 * 1000;
 
 type Entry = { body: Uint8Array; type: string; at: number };
@@ -28,7 +29,7 @@ export function getThumb(key: string): Entry | null {
 }
 
 export function putThumb(key: string, body: Uint8Array, type: string) {
-  if (body.length > 2 * 1024 * 1024) return; // not a thumbnail; don't cache
+  if (body.length > 3 * 1024 * 1024) return; // larger than a preview should be; don't cache
   const old = store.get(key);
   if (old) {
     store.delete(key);

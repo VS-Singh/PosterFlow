@@ -138,5 +138,14 @@ export async function getPostersPage(f: PosterFilters, page: number, size = GALL
   // A page past the end (e.g. after items were deleted) is an empty page, not an error: the gallery then redirects.
   if (error?.code === 'PGRST103') return { posters: [], total: count ?? 0 };
   if (error) throw new Error(`Could not load posters: ${error.message}`);
-  return { posters: (data ?? []) as PosterOverview[], total: count ?? 0 };
+  const posters = (data ?? []) as PosterOverview[];
+  // Carousel slide counts for this page (one small query), so the preview can show every slide.
+  const versionIds = posters.map((p) => p.current_version_id).filter(Boolean) as string[];
+  if (versionIds.length) {
+    const { data: slides } = await db.from('poster_slides').select('version_id').in('version_id', versionIds);
+    const counts = new Map<string, number>();
+    for (const s of slides ?? []) counts.set(s.version_id, (counts.get(s.version_id) ?? 0) + 1);
+    for (const p of posters) if (p.current_version_id && counts.get(p.current_version_id)) p.slide_count = counts.get(p.current_version_id);
+  }
+  return { posters, total: count ?? 0 };
 }

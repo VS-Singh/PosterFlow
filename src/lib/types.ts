@@ -46,6 +46,8 @@ export interface PosterOverview extends Poster {
   comment_count: number;
   review_count: number;
   current_version_id: string | null;
+  /** Number of carousel slides on the current version (set by the gallery loader; absent = single image). */
+  slide_count?: number;
 }
 
 export interface PosterVersion {

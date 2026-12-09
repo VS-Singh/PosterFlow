@@ -1,38 +1,89 @@
 'use client';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Play, ZoomIn } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Layers, Play, ZoomIn } from 'lucide-react';
 import { Modal } from './Modal';
 import { DownloadButton } from './DownloadButton';
-import { StatusBadge } from './ui';
+import { StatusBadge, cx } from './ui';
+import { ProgressiveImage } from './ProgressiveImage';
+import { posterCardUrl, posterOriginalUrl, posterPreviewUrl, prefetchImage } from '@/lib/poster-images';
 import { VideoThumb } from './VideoThumb';
 import type { PosterStatus } from '@/lib/types';
 
-/** Poster image that opens a large preview (lightbox) when clicked. */
+/**
+ * Poster image that opens a large preview (lightbox) when clicked, without leaving the page.
+ * Opening is instant: the card's thumbnail (already loaded) is shown at once and a ~1600 px
+ * preview fades in over it; the full original is only fetched for downloads. The preview is
+ * prefetched as soon as the pointer moves over (or a finger touches) the card.
+ * Carousels show slide 1 first, with Previous / Next (and arrow keys); neighbouring slides
+ * are prefetched so moving between them is immediate.
+ */
 export function PosterPreview({
   posterId,
   versionId,
   title,
   status,
   meta,
+  slides = 0,
 }: {
   posterId: string;
   versionId: string | null;
   title: string;
   status: PosterStatus;
   meta: string;
+  /** Number of carousel slides (0/undefined = single image). */
+  slides?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const src = `/api/posters/${posterId}/image${versionId ? `?v=${versionId}` : ''}`;
-  // Grid uses a small Drive thumbnail; the lightbox below loads the full original.
-  const thumb = `/api/posters/${posterId}/thumb${versionId ? `?v=${versionId}` : ''}`;
+  const [slide, setSlide] = useState(1);
+  const count = Math.max(1, slides);
+  // Slide 1 is the version's own file, so it reuses exactly the card's URLs (and caches).
+  const at = (n: number) => ({ versionId, slide: n > 1 ? n : null });
+  const thumb = posterCardUrl(posterId, at(1));
+  const prefetchAround = useCallback(
+    (n: number) => {
+      for (const m of [n, n + 1, n - 1]) if (m >= 1 && m <= count) prefetchImage(posterPreviewUrl(posterId, at(m)));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [posterId, versionId, count],
+  );
+  const go = useCallback(
+    (n: number) => {
+      if (n < 1 || n > count) return;
+      setSlide(n);
+      prefetchAround(n);
+    },
+    [count, prefetchAround],
+  );
+
+  useEffect(() => {
+    if (!open || count < 2) return;
+    // Small slide thumbnails for every slide (cheap, cached), then the large neighbours.
+    for (let n = 2; n <= count; n++) prefetchImage(posterCardUrl(posterId, at(n)));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') go(slide + 1);
+      if (e.key === 'ArrowLeft') go(slide - 1);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, count, slide, go, posterId]);
+
+  const intent = () => prefetchImage(posterPreviewUrl(posterId, at(1)));
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setSlide(1);
+          setOpen(true);
+          prefetchAround(1);
+        }}
+        onPointerEnter={intent}
+        onFocus={intent}
+        onTouchStart={intent}
         className="group/img relative block aspect-[4/5] w-full overflow-hidden bg-slate-100"
-        aria-label={`Preview ${title}`}
+        aria-label={`Preview ${title}${count > 1 ? ` (${count} slides)` : ''}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={thumb} alt={title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover/img:scale-[1.03]" />
@@ -42,10 +93,35 @@ export function PosterPreview({
           </span>
         </span>
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={title} size="lg">
-        <div className="bg-slate-100">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={title} className="mx-auto max-h-[70vh] w-auto object-contain" />
+      {count > 1 && (
+        <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-navy-900/85 px-2 py-0.5 text-[11px] font-medium text-white">
+          <Layers className="h-3 w-3" /> {count}
+        </span>
+      )}
+      <Modal open={open} onClose={() => setOpen(false)} title={count > 1 ? `${title} · slide ${slide} of ${count}` : title} size="lg">
+        <div className="relative bg-slate-100">
+          <ProgressiveImage
+            low={posterCardUrl(posterId, at(slide))}
+            high={posterPreviewUrl(posterId, at(slide))}
+            fallback={posterOriginalUrl(posterId, at(slide))}
+            alt={count > 1 ? `${title} – slide ${slide}` : title}
+            className="h-[62vh] w-full sm:h-[70vh]"
+          />
+          {count > 1 && (
+            <>
+              <button type="button" onClick={() => go(slide - 1)} disabled={slide === 1} className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 shadow disabled:opacity-30" aria-label="Previous slide">
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button type="button" onClick={() => go(slide + 1)} disabled={slide === count} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 shadow disabled:opacity-30" aria-label="Next slide">
+                <ChevronRight className="h-5 w-5" />
+              </button>
+              <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full bg-navy-950/60 px-2 py-1">
+                {Array.from({ length: count }, (_, i) => (
+                  <button key={i} type="button" onClick={() => go(i + 1)} aria-label={`Slide ${i + 1}`} className={cx('h-1.5 w-1.5 rounded-full', i + 1 === slide ? 'bg-white' : 'bg-white/45')} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="min-w-0">

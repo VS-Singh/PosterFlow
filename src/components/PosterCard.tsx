@@ -33,6 +33,7 @@ export function PosterCard({ poster, verdicts, footer }: { poster: PosterOvervie
           posterId={poster.id}
           versionId={poster.current_version_id}
           title={poster.title}
+          slides={poster.slide_count}
           status={poster.status}
           meta={`${poster.code} · ${poster.designer_name} · ${formatDate(poster.created_at)} · v${poster.current_version}`}
         />

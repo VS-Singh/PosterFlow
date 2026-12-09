@@ -1,10 +1,12 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Layers } from 'lucide-react';
 import { Modal } from '@/components/Modal';
 import { DownloadButton } from '@/components/DownloadButton';
 import { toast } from '@/components/Toaster';
 import { Spinner } from '@/components/ui';
+import { ProgressiveImage } from '@/components/ProgressiveImage';
+import { posterCardUrl, posterOriginalUrl, posterPreviewUrl, prefetchImage } from '@/lib/poster-images';
 import { buildZip, safeFilePart } from '@/lib/zip';
 
 export interface SlideInfo {
@@ -36,12 +38,32 @@ export function SlideViewer({
   campaign?: string;
   code?: string;
 }) {
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpenState] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number; bytes: number } | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const src = (n: number) => `/api/posters/${posterId}/image?v=${versionId}&slide=${n}`;
   const current = open ? slides.find((s) => s.slide_number === open) : null;
   const ordered = [...slides].sort((a, b) => a.slide_number - b.slide_number);
+  const at = (n: number) => ({ versionId, slide: n });
+
+  // Opening a slide shows its (already loaded) strip thumbnail at once, fades in a ~1600 px
+  // preview, and prefetches the neighbouring slides so Previous / Next feel immediate.
+  const setOpen = useCallback(
+    (n: number | null) => {
+      setOpenState(n);
+      if (n) for (const m of [n, n + 1, n - 1]) if (slides.some((s) => s.slide_number === m)) prefetchImage(posterPreviewUrl(posterId, at(m)));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [posterId, versionId, slides],
+  );
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' && open < slides.length) setOpen(open + 1);
+      if (e.key === 'ArrowLeft' && open > 1) setOpen(open - 1);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, slides.length, setOpen]);
 
   /**
    * Fetches every slide's ORIGINAL file (in slide order) through the signed-in
@@ -120,9 +142,9 @@ export function SlideViewer({
       <ol className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
         {ordered.map((s) => (
           <li key={s.slide_number}>
-            <button type="button" onClick={() => setOpen(s.slide_number)} className="group relative block w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100" aria-label={`View slide ${s.slide_number}`}>
+            <button type="button" onClick={() => setOpen(s.slide_number)} onPointerEnter={() => prefetchImage(posterPreviewUrl(posterId, at(s.slide_number)))} className="group relative block w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100" aria-label={`View slide ${s.slide_number}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/posters/${posterId}/thumb?v=${versionId}&slide=${s.slide_number}`} alt={`Slide ${s.slide_number}`} loading="lazy" decoding="async" className="aspect-[4/5] w-full object-cover transition group-hover:opacity-90" />
+              <img src={posterCardUrl(posterId, at(s.slide_number))} alt={`Slide ${s.slide_number}`} loading="lazy" decoding="async" className="aspect-[4/5] w-full object-cover transition group-hover:opacity-90" />
               <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-navy-900 text-[11px] font-semibold text-white">{s.slide_number}</span>
             </button>
           </li>
@@ -132,10 +154,13 @@ export function SlideViewer({
       <Modal open={current !== null} onClose={() => setOpen(null)} title={current ? `${title} · slide ${current.slide_number} of ${slides.length}` : title} size="lg">
         {current && (
           <>
-            <div className="bg-slate-100">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src(current.slide_number)} alt={`Slide ${current.slide_number}`} className="mx-auto max-h-[70vh] w-auto object-contain" />
-            </div>
+            <ProgressiveImage
+              low={posterCardUrl(posterId, at(current.slide_number))}
+              high={posterPreviewUrl(posterId, at(current.slide_number))}
+              fallback={posterOriginalUrl(posterId, at(current.slide_number))}
+              alt={`Slide ${current.slide_number}`}
+              className="h-[62vh] w-full bg-slate-100 sm:h-[70vh]"
+            />
             <div className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="flex gap-2">
                 <button className="btn-secondary px-3 py-1.5 text-xs" disabled={current.slide_number === 1} onClick={() => setOpen(current.slide_number - 1)}>
