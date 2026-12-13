@@ -11,7 +11,7 @@ import { PLATFORMS, type Platform } from '@/lib/types';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const DAILY_LIMIT = Number(process.env.DAILY_UPLOAD_LIMIT || 10);
+import { POSTER_DAILY_LIMIT as DAILY_LIMIT } from '@/lib/limits';
 
 /** GET → today's upload count for the current designer (drives the "x of 10" meter). */
 export const GET = handleApi(async () => {

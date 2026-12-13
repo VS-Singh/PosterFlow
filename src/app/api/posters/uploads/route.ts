@@ -11,14 +11,14 @@ import { isImageMime } from '@/lib/file-type';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const DAILY_LIMIT = Number(process.env.DAILY_UPLOAD_LIMIT || 10);
+import { POSTER_DAILY_LIMIT as DAILY_LIMIT } from '@/lib/limits';
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const EXT_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 
 /**
  * Chunked poster upload, step 1 (used for files larger than one request can carry,
  * e.g. over Vercel's 4.5 MB body limit). Same rules as POST /api/posters:
- * designer/admin only, PNG/JPG/WEBP, max 20 MB, 10 new posters per designer per day.
+ * designer/admin only, PNG/JPG/WEBP, max 20 MB, 35 new posters per designer per day (POSTER_DAILY_LIMIT).
  * Then: PUT /api/uploads/[id] (chunks) → POST /api/uploads/[id]/complete.
  *
  * Body: { fileName, size, mimeType, posterId? (revision), title, description, campaign, platform, caption, hashtags, notes }

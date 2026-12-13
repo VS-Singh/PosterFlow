@@ -12,7 +12,7 @@ import { isImageMime } from '@/lib/file-type';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const DAILY_LIMIT = Number(process.env.DAILY_UPLOAD_LIMIT || 10);
+import { POSTER_DAILY_LIMIT as DAILY_LIMIT } from '@/lib/limits';
 const MIN_SLIDES = 2;
 const MAX_SLIDES = 10;
 const EXT_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };

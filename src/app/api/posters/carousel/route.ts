@@ -11,7 +11,7 @@ import { PLATFORMS, type Platform } from '@/lib/types';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const DAILY_LIMIT = Number(process.env.DAILY_UPLOAD_LIMIT || 10);
+import { POSTER_DAILY_LIMIT as DAILY_LIMIT } from '@/lib/limits';
 /** Instagram carousels allow up to 10 images; the same limit is used for every platform. */
 const MAX_SLIDES = 10;
 const MIN_SLIDES = 2;

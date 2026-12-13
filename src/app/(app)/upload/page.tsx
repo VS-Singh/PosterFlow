@@ -11,7 +11,7 @@ import { CarouselUpload } from './CarouselUpload';
 
 export const metadata = { title: 'Upload Posters' };
 
-const LIMIT = Number(process.env.DAILY_UPLOAD_LIMIT || 10);
+import { POSTER_DAILY_LIMIT as LIMIT } from '@/lib/limits';
 
 export default async function UploadPage() {
   const { profile } = await requirePagePermission('upload_posters');
